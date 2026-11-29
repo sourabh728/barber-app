@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Patch,
   Post,
@@ -14,6 +15,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Request } from 'express';
 
 import { createImageUploadOptions } from '../common/upload';
+import { AccountDeletionService } from '../prisma/account-deletion.service';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 // import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -37,7 +39,10 @@ type AuthenticatedRequest = Request & {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly accountDeletion: AccountDeletionService,
+  ) {}
 
   @Post('register')
   register(@Body() registerDto: RegisterDto) {
@@ -99,6 +104,12 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   getMe(@Req() req: AuthenticatedRequest) {
     return this.authService.getProfile(req.user.userId);
+  }
+
+  @Delete('me')
+  @UseGuards(JwtAuthGuard)
+  deleteMe(@Req() req: AuthenticatedRequest) {
+    return this.accountDeletion.deleteAccount(req.user.userId);
   }
 
   @Patch('me')

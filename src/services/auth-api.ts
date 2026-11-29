@@ -196,6 +196,10 @@ export async function fetchCurrentUser() {
   return response.data;
 }
 
+export async function deleteCurrentAccount() {
+  await api.delete("/auth/me");
+}
+
 export type UpdateProfilePayload = {
   name?: string;
   email?: string;

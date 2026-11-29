@@ -1,13 +1,16 @@
 import { ShopLeaderboardView } from "@/components/shop-leaderboard";
 import { useSession } from "@/context/session-provider";
 import {
+    deleteAdminAccount,
     fetchAdminAlerts,
+    fetchAdminBarbers,
     fetchAdminBookingsReport,
     fetchAdminOverview,
     fetchAdminSettings,
     getAdminErrorMessage,
     updateAdminSettings,
     type AdminAlert,
+    type AdminBarber,
     type AdminBookingsReport,
     type AdminOverview,
     type AdminSettings,
@@ -30,7 +33,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type TabId = "report" | "shops" | "customers" | "points" | "payments" | "alerts" | "takedown";
+type TabId = "report" | "shops" | "barbers" | "customers" | "points" | "payments" | "alerts" | "takedown";
 
 function todayKey() {
   const d = new Date();
@@ -89,6 +92,9 @@ export default function AdminDashboardScreen() {
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState("");
   const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [barbers, setBarbers] = useState<AdminBarber[]>([]);
+  const [deletingAccount, setDeletingAccount] = useState<string | null>(null);
+  const [barberQuery, setBarberQuery] = useState("");
   const [alerts, setAlerts] = useState<AdminAlert[]>([]);
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [report, setReport] = useState<AdminBookingsReport | null>(null);
@@ -147,12 +153,14 @@ export default function AdminDashboardScreen() {
       }
       setError("");
       try {
-        const [ov, st, al] = await Promise.all([
+        const [ov, st, al, barberRows] = await Promise.all([
           fetchAdminOverview(),
           fetchAdminSettings(),
           fetchAdminAlerts(),
+          fetchAdminBarbers(),
         ]);
         setOverview(ov);
+        setBarbers(barberRows);
         setAlerts(al);
         applySettings(st);
         await loadReport(fromDate, toDate);
@@ -215,6 +223,45 @@ export default function AdminDashboardScreen() {
         (customer.phone ?? "").toLowerCase().includes(q),
     );
   }, [customerQuery, overview]);
+
+  const filteredBarbers = useMemo(() => {
+    const query = barberQuery.trim().toLowerCase();
+    return barbers.filter((barber) =>
+      [barber.name, barber.email, barber.phone ?? "", ...barber.shops.map((shop) => shop.name)]
+        .some((value) => value.toLowerCase().includes(query)),
+    );
+  }, [barberQuery, barbers]);
+
+  function confirmDeleteAccount(id: string, name: string, role: "customer" | "barber") {
+    showAppAlert(
+      "Delete account?",
+      `Do you really want to delete ${name}'s ${role} account? ${
+        role === "barber"
+          ? "Their shops and all their bookings, including active bookings, will be permanently deleted."
+          : "All their bookings, including active bookings, will be permanently deleted."
+      } This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Confirm",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setDeletingAccount(id);
+              try {
+                await deleteAdminAccount(id);
+                await load("refresh");
+              } catch (err) {
+                showAppAlert("Could not delete account", getAdminErrorMessage(err));
+              } finally {
+                setDeletingAccount(null);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  }
 
   async function saveMaintenance() {
     if (maintenanceEnabled && !maintenanceMessage.trim()) {
@@ -314,6 +361,7 @@ export default function AdminDashboardScreen() {
   const tabs: { id: TabId; label: string }[] = [
     { id: "report", label: "Report" },
     { id: "shops", label: "Shops" },
+    { id: "barbers", label: "Barbers" },
     { id: "customers", label: "Customers" },
     { id: "points", label: "Points" },
     { id: "payments", label: "Pay" },
@@ -654,6 +702,24 @@ export default function AdminDashboardScreen() {
           </>
         ) : null}
 
+        {tab === "barbers" && overview ? (
+          <>
+            <Text style={styles.sectionTitle}>Registered barbers</Text>
+            <TextInput style={styles.input} placeholder="Search barber, email, phone or shop…" placeholderTextColor="#94A3B8" value={barberQuery} onChangeText={setBarberQuery} />
+            {filteredBarbers.length === 0 ? <Text style={styles.muted}>No barbers match.</Text> : filteredBarbers.map((barber) => (
+              <View key={barber.id} style={[styles.shopRow, styles.shopDetailCard, { flexDirection: "column", alignItems: "stretch" }]}>
+                <Text style={styles.shopName}>{barber.name}</Text>
+                <Text style={styles.shopMeta}>{barber.email}</Text>
+                {barber.phone ? <Text style={styles.shopMeta}>{barber.phone}</Text> : null}
+                <Text style={styles.shopMeta}>{barber.shops.map((shop) => shop.name).join(", ") || "No shops"}</Text>
+                <TouchableOpacity disabled={deletingAccount !== null} onPress={() => confirmDeleteAccount(barber.id, barber.name, "barber")} accessibilityRole="button" accessibilityLabel={`Delete ${barber.name}'s account`}>
+                  <Text style={styles.deleteAccountText}>{deletingAccount === barber.id ? "Deleting…" : "Delete account"}</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </>
+        ) : null}
+
         {tab === "customers" && overview ? (
           <>
             <Text style={styles.sectionTitle}>Registered customers</Text>
@@ -702,6 +768,9 @@ export default function AdminDashboardScreen() {
                   ) : (
                     <Text style={styles.muted}>No bookings yet.</Text>
                   )}
+                  <TouchableOpacity disabled={deletingAccount !== null} onPress={() => confirmDeleteAccount(customer.id, customer.name, "customer")} accessibilityRole="button" accessibilityLabel={`Delete ${customer.name}'s account`}>
+                    <Text style={styles.deleteAccountText}>{deletingAccount === customer.id ? "Deleting…" : "Delete account"}</Text>
+                  </TouchableOpacity>
                 </View>
               ))
             )}
@@ -966,6 +1035,11 @@ export default function AdminDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
+  deleteAccountText: {
+    color: "#B91C1C",
+    fontWeight: "700",
+    paddingVertical: 10,
+  },
   screen: {
     flex: 1,
     backgroundColor: "#EAF6F1",

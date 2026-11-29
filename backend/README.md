@@ -25,6 +25,15 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## Account deletion
+
+Customers and barbers can delete their own account in Settings. Administrators
+can delete customer and barber accounts in either admin dashboard. Each action
+requires confirmation. Deletion permanently removes the account and its
+bookings (including active bookings); deleting a barber also removes owned
+shops and all of their bookings. Linked onboarding QR codes become unclaimed.
+Existing access tokens for deleted accounts are rejected.
+
 ## Project setup
 
 ```bash

@@ -111,6 +111,7 @@
         <nav class="sidebar" aria-label="Admin sections">
           <button class="nav-button active" data-section="overview">Overview & reports</button>
           <button class="nav-button" data-section="shops">Shops</button>
+          <button class="nav-button" data-section="accounts">Customers & barbers</button>
           <button class="nav-button" data-section="points">Points</button>
           <button class="nav-button" data-section="payments">Payments</button>
           <button class="nav-button" data-section="maintenance">Maintenance</button>
@@ -136,6 +137,10 @@
           <section id="section-shops" class="section">
             <div class="page-head"><div><h1>Shops</h1><div class="subtle">Listed shops, owners, bookings, staff, and points.</div></div></div>
             <div class="panel"><div class="toolbar"><input id="shop-search" type="search" placeholder="Search shops, city, or owner…" aria-label="Search shops" /></div><div id="shops-content" class="loading">Loading shops…</div></div>
+          </section>
+          <section id="section-accounts" class="section">
+            <div class="page-head"><div><h1>Customers & barbers</h1><div class="subtle">Manage registered accounts.</div></div></div>
+            <div class="panel"><label>Search accounts<input id="account-search" type="search" placeholder="Search name, email or phone…" /></label><h2>Barbers</h2><div id="barbers-content"></div><h2>Customers</h2><div id="customers-content"></div></div>
           </section>
           <section id="section-points" class="section">
             <div class="page-head"><div><h1>Points</h1><div class="subtle">Network score and shop leaderboard.</div></div></div>
@@ -182,7 +187,7 @@
       (() => {
         const tokenKey = "trimshim-admin-token";
         const $ = (id) => document.getElementById(id);
-        const state = { token: sessionStorage.getItem(tokenKey), overview: null, settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), report: null };
+        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), report: null };
         const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
         const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
         const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -295,7 +300,40 @@
           const leaderboard = o.shopPointsLeaderboard || [];
           $("leaderboard-content").innerHTML = leaderboard.length ? `<div class="table-wrap"><table><thead><tr><th>Rank</th><th>Shop</th><th>Points</th><th>Scored bookings</th><th>Bookings</th></tr></thead><tbody>${leaderboard.map((s) => `<tr><td>#${s.rank}</td><td><strong>${escapeHtml(s.name)}</strong><span class="subtle">${escapeHtml(s.city || "—")}</span></td><td>${s.totalPoints}</td><td>${s.scoredBookings}</td><td>${s.bookings}</td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">No leaderboard data.</div>';
           renderRecentActivity();
+          renderAccounts();
         }
+
+        function renderAccounts() {
+          const query = $("account-search").value.trim().toLowerCase();
+          for (const [role, rows, target] of [
+            ["barber", state.barbers, "barbers-content"],
+            ["customer", state.overview?.customerDirectory || [], "customers-content"],
+          ]) {
+            const filtered = rows.filter((row) => [row.name, row.email, row.phone || "", ...(row.shops || []).map((shop) => shop.name)].some((value) => value.toLowerCase().includes(query)));
+            $(target).innerHTML = filtered.length ? `<div class="table-wrap"><table><thead><tr><th>Account</th><th>Details</th><th>Action</th></tr></thead><tbody>${filtered.map((row) => `<tr><td><strong>${escapeHtml(row.name)}</strong><span class="subtle">${escapeHtml(row.email)}</span></td><td>${escapeHtml(row.phone || "—")}${role === "barber" ? `<span class="subtle">${escapeHtml((row.shops || []).map((shop) => shop.name).join(", ") || "No shops")}</span>` : ""}</td><td><button class="secondary delete-account" type="button" data-id="${escapeHtml(row.id)}" data-role="${role}">Delete account</button></td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">No accounts match.</div>';
+          }
+        }
+
+        $("account-search").addEventListener("input", renderAccounts);
+        $("section-accounts").addEventListener("click", async (event) => {
+          const button = event.target.closest(".delete-account");
+          if (!button) return;
+          const role = button.dataset.role;
+          const account = (role === "barber" ? state.barbers : state.overview.customerDirectory).find((row) => row.id === button.dataset.id);
+          if (!account) return showMessage("Account not found. Refresh and try again.");
+          const impact = role === "barber" ? "Their shops and all their bookings, including active bookings, will be permanently deleted." : "All their bookings, including active bookings, will be permanently deleted.";
+          if (!window.confirm(`Do you really want to delete ${account.name}'s ${role} account? ${impact} This cannot be undone.`)) return;
+          button.disabled = true;
+          try {
+            await api(`/admin/accounts/${encodeURIComponent(account.id)}`, { method: "DELETE" });
+            await loadDashboard();
+            showMessage("Account deleted.", true);
+          } catch (error) {
+            showMessage(error.message);
+          } finally {
+            button.disabled = false;
+          }
+        });
 
         function renderRecentActivity() {
           const rows = state.overview?.recentActivity || [];
@@ -400,13 +438,15 @@
 
         async function loadDashboard() {
           showMessage("");
-          const [overview, settings, report, qrCodes] = await Promise.all([
+          const [overview, settings, report, qrCodes, barbers] = await Promise.all([
             api("/admin/overview"),
             api("/admin/settings"),
             api(`/admin/bookings-report?from=${dateAgo(7)}&to=${dateKey(new Date())}`),
             api("/admin/qr-codes"),
+            api("/admin/barbers"),
           ]);
           state.overview = overview;
+          state.barbers = barbers;
           state.qrCodes = qrCodes;
           setSettings(settings);
           $("report-from").value = report.from;

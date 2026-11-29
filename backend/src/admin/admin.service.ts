@@ -83,6 +83,17 @@ function toDateOnlyUtc(dateKey: string): Date {
 export class AdminService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
 
+  async listBarbers() {
+    return this.prisma.user.findMany({
+      where: { role: UserRole.BARBER },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true, name: true, email: true, phone: true,
+        shops: { select: { id: true, name: true } },
+      },
+    });
+  }
+
   async onModuleInit() {
     await this.ensurePlatformAdmin();
     await this.ensureSettings();

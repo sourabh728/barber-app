@@ -213,6 +213,23 @@ export async function fetchAdminOverview() {
   return response.data;
 }
 
+export type AdminBarber = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  shops: { id: string; name: string }[];
+};
+
+export async function fetchAdminBarbers() {
+  const response = await api.get<AdminBarber[]>("/admin/barbers");
+  return response.data;
+}
+
+export async function deleteAdminAccount(id: string) {
+  await api.delete(`/admin/accounts/${encodeURIComponent(id)}`);
+}
+
 export async function fetchAdminAlerts() {
   const response = await api.get<AdminAlert[]>("/admin/alerts");
   return response.data;

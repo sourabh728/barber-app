@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +16,10 @@ import {
   type AppearancePreference,
 } from "@/context/appearance-provider";
 import { useTheme } from "@/hooks/use-theme";
+import { useSession } from "@/context/session-provider";
+import { deleteCurrentAccount } from "@/services/auth-api";
+import { getAdminErrorMessage } from "@/services/admin-api";
+import { showAppAlert } from "@/utils/app-alert";
 
 const OPTIONS: {
   value: AppearancePreference;
@@ -40,6 +45,37 @@ export default function SettingsScreen() {
   const router = useRouter();
   const colors = useTheme();
   const { preference, setPreference } = useAppearance();
+  const { user, signOut } = useSession();
+  const [deleting, setDeleting] = useState(false);
+
+  function confirmDeleteAccount() {
+    showAppAlert(
+      "Delete account?",
+      user?.role === "BARBER"
+        ? "Do you really want to delete your account? Your shops and all their bookings, including active bookings, will be permanently deleted. This cannot be undone."
+        : "Do you really want to delete your account? All your bookings, including active bookings, will be permanently deleted. This cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Confirm",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setDeleting(true);
+              try {
+                await deleteCurrentAccount();
+                await signOut();
+              } catch (error) {
+                showAppAlert("Could not delete account", getAdminErrorMessage(error));
+              } finally {
+                setDeleting(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  }
 
   return (
     <SafeAreaView
@@ -153,6 +189,29 @@ export default function SettingsScreen() {
             );
           })}
         </View>
+        {user && user.role !== "ADMIN" ? (
+          <>
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 28 }]}>
+              Account
+            </Text>
+            <TouchableOpacity
+              style={[styles.card, styles.optionRow, { backgroundColor: colors.backgroundCard, borderColor: colors.border }]}
+              onPress={confirmDeleteAccount}
+              disabled={deleting}
+              accessibilityRole="button"
+              accessibilityLabel="Delete my account"
+            >
+              <View style={[styles.optionIcon, { backgroundColor: colors.backgroundMuted }]}>
+                <Ionicons name="trash-outline" size={22} color="#B91C1C" />
+              </View>
+              <View style={styles.optionCopy}>
+                <Text style={[styles.optionTitle, { color: "#B91C1C" }]}>Delete my account</Text>
+                <Text style={[styles.optionSubtitle, { color: colors.textSecondary }]}>Permanently delete your account and bookings</Text>
+              </View>
+              {deleting ? <ActivityIndicator color="#B91C1C" /> : <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />}
+            </TouchableOpacity>
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
