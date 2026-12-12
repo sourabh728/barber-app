@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { isAxiosError } from "axios";
 import { LinearGradient } from "expo-linear-gradient";
 import {
     useFocusEffect,
@@ -8,6 +9,7 @@ import {
 import { useCallback, useMemo, useState } from "react";
 import {
     ActivityIndicator,
+    Platform,
     ScrollView,
     StyleSheet,
     Text,
@@ -25,9 +27,11 @@ import { BookingRejectedCard } from "@/components/booking-rejected-card";
 import { CancelBookingDialog } from "@/components/cancel-booking-dialog";
 import {
     cancelMyBooking,
+    createAppointmentPaymentOrder,
     fetchMyBooking,
     getCustomerBookingErrorMessage,
     respondToSlotSuggestion,
+    verifyAppointmentPayment,
     type CustomerBooking,
 } from "@/services/customer-bookings-api";
 import {
@@ -35,6 +39,7 @@ import {
     formatPaymentLabel,
     type PublicAppSettings,
 } from "@/services/public-settings-api";
+import { openAppointmentCheckout } from "@/services/razorpay-checkout";
 import type { AppointmentStatus } from "@/services/shop-appointments-api";
 import {
     fetchBookingVerification,
@@ -182,6 +187,7 @@ export default function BookingRequestDetailScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [responding, setResponding] = useState(false);
   const [cancelDialogVisible, setCancelDialogVisible] = useState(false);
   const [verification, setVerification] = useState<BookingVerification | null>(
@@ -267,10 +273,46 @@ export default function BookingRequestDetailScreen() {
       const updated = await cancelMyBooking(booking.id);
       setBooking(updated);
       setCancelDialogVisible(false);
+      if (booking.paymentStatus === "PAID") {
+        showAppAlert(
+          "Booking cancelled",
+          "The Razorpay advance was paid. The shop/admin will process any refund manually.",
+        );
+      }
     } catch (error) {
       showAppAlert("Could not cancel", getCustomerBookingErrorMessage(error));
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const payOnline = async () => {
+    if (!booking || paying) return;
+    setPaying(true);
+    try {
+      const order = await createAppointmentPaymentOrder(booking.id);
+      const result = await openAppointmentCheckout(order);
+      const verified = await verifyAppointmentPayment(booking.id, result);
+      setBooking((current) =>
+        current ? { ...current, paymentStatus: verified.paymentStatus } : current,
+      );
+      showAppAlert(
+        "Payment successful",
+        "Your booking advance has been received.",
+      );
+    } catch (error) {
+      const detail =
+        typeof error === "object" &&
+        error !== null &&
+        "description" in error &&
+        typeof error.description === "string"
+          ? error.description
+          : isAxiosError(error)
+            ? getCustomerBookingErrorMessage(error)
+            : "Payment was not completed. You can try again.";
+      showAppAlert("Payment not completed", detail);
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -368,6 +410,14 @@ export default function BookingRequestDetailScreen() {
                 <BookingConfirmedCard
                   booking={booking}
                   paymentSettings={paymentSettings}
+                  canPayOnline={
+                    Platform.OS === "android" &&
+                    paymentSettings !== null &&
+                    paymentSettings.paymentMode !== "PAY_AT_SHOP" &&
+                    booking.paymentStatus !== "PAID"
+                  }
+                  paymentBusy={paying}
+                  onPayOnline={() => void payOnline()}
                   onViewHistory={() => router.replace("/history")}
                   onPrimaryAction={() => {
                     if (verification?.arrivedAt) {

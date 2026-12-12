@@ -473,6 +473,7 @@ export default function ShopBookAppointmentScreen() {
     try {
       const created = await createCustomerBooking(shop.id, {
         serviceName: selectedServices.map((service) => service.name).join(" + "),
+        serviceIds: selectedServices.map((service) => service.id),
         staffId: prefersAnyStaff ? null : selectedStaffId,
         priceInr: totalAmount,
         date: selectedDate,
@@ -1033,12 +1034,10 @@ export default function ShopBookAppointmentScreen() {
               </Text>
               {(paymentSettings?.paymentMode === "ONLINE_FEE_REST_AT_SHOP" ||
                 paymentSettings?.paymentMode === "PERCENTAGE_ONLINE_REST_AT_SHOP") &&
-              paymentSettings.payoutUpiId ? (
+              paymentSettings ? (
                 <Text style={styles.bookedAs}>
-                  Pay the upfront amount to UPI {paymentSettings.payoutUpiId}
-                  {paymentSettings.payoutAccountName
-                    ? ` (${paymentSettings.payoutAccountName})`
-                    : ""}
+                  Pay the required advance securely with Razorpay after the
+                  shop approves your booking.
                 </Text>
               ) : null}
 

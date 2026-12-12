@@ -17,6 +17,9 @@ import {
 type BookingConfirmedCardProps = {
   booking: CustomerBooking;
   paymentSettings: PublicAppSettings | null;
+  canPayOnline: boolean;
+  paymentBusy: boolean;
+  onPayOnline: () => void;
   onViewHistory: () => void;
   onPrimaryAction: () => void;
   primaryLabel?: string;
@@ -75,6 +78,9 @@ function customerHandle(fullName: string, email?: string | null) {
 export function BookingConfirmedCard({
   booking,
   paymentSettings,
+  canPayOnline,
+  paymentBusy,
+  onPayOnline,
   onViewHistory,
   onPrimaryAction,
   primaryLabel = "Scan shop QR",
@@ -84,10 +90,16 @@ export function BookingConfirmedCard({
   const arriveBy = arrivalHint(booking.startTime);
   const paymentLine = formatPaymentLabel(paymentSettings, booking.priceInr);
   const paymentMode = paymentSettings?.paymentMode ?? "PAY_AT_SHOP";
+  const advancePaid = booking.paymentStatus === "PAID";
+  const advanceRequired = paymentMode !== "PAY_AT_SHOP";
 
   const statusLines = [
     "Request approved",
-    "Please pay first to confirm booking",
+    advanceRequired
+      ? advancePaid
+        ? "Online advance payment received"
+        : "Pay online advance to confirm booking"
+      : "Pay at shop",
     `Slot confirmed: ${formatTime12h(booking.startTime)} – ${formatTime12h(booking.endTime)}`,
     `Date: ${formatConfirmDate(booking.date)}`,
     `Payment: ${paymentLine}`,
@@ -100,9 +112,9 @@ export function BookingConfirmedCard({
     <View style={styles.wrap}>
       <Text style={styles.heading}>Booking Confirmation</Text>
       <Text style={styles.subheading}>
-        {paymentMode === "ONLINE_FEE_REST_AT_SHOP"
-          ? "Your booking is approved. Please pay first to confirm it."
-          : "Your booking is approved. Please pay first to confirm it."}
+        {advanceRequired && !advancePaid
+          ? "Your booking is approved. Pay the required advance securely with Razorpay before checking in."
+          : "Your booking is approved. We look forward to seeing you."}
       </Text>
 
       <View style={styles.profileBlock}>
@@ -150,14 +162,34 @@ export function BookingConfirmedCard({
         <Text style={styles.pillButtonText}>View booking history</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity
-        style={styles.pillButton}
-        onPress={onPrimaryAction}
-        accessibilityRole="button"
-        accessibilityLabel={primaryLabel}
-      >
-        <Text style={styles.pillButtonText}>{primaryLabel}</Text>
-      </TouchableOpacity>
+      {canPayOnline && !advancePaid ? (
+        <TouchableOpacity
+          style={[styles.pillButton, paymentBusy ? styles.buttonDisabled : null]}
+          onPress={onPayOnline}
+          disabled={paymentBusy}
+          accessibilityRole="button"
+          accessibilityLabel="Pay booking advance with Razorpay"
+        >
+          <Text style={styles.pillButtonText}>
+            {paymentBusy
+              ? "Opening Razorpay..."
+              : booking.paymentStatus === "PENDING"
+                ? "Complete advance payment"
+                : "Pay advance with Razorpay"}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {(!advanceRequired || advancePaid) && (
+        <TouchableOpacity
+          style={styles.pillButton}
+          onPress={onPrimaryAction}
+          accessibilityRole="button"
+          accessibilityLabel={primaryLabel}
+        >
+          <Text style={styles.pillButtonText}>{primaryLabel}</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
@@ -262,5 +294,8 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.3,
     textTransform: "uppercase",
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
 });

@@ -14,6 +14,7 @@ export type CustomerBooking = {
   staffName: string | null;
   priceInr: number;
   status: AppointmentStatus;
+  paymentStatus: "NOT_REQUIRED" | "PENDING" | "PAID";
   date: string;
   startTime: string;
   endTime: string;
@@ -65,6 +66,7 @@ export async function fetchMyBookingStats() {
 
 export type CreateCustomerBookingPayload = {
   serviceName: string;
+  serviceIds: string[];
   /** Omit / null = Any available barber. */
   staffId?: string | null;
   priceInr: number;
@@ -118,6 +120,41 @@ export async function createCustomerBooking(
 export async function cancelMyBooking(appointmentId: string) {
   const response = await api.patch<CustomerBooking>(
     `/customers/me/appointments/${appointmentId}/cancel`,
+  );
+  return response.data;
+}
+
+export type AppointmentPaymentOrder = {
+  keyId: string;
+  orderId: string;
+  amount: number;
+  currency: "INR";
+  description: string;
+  prefill: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+};
+
+export async function createAppointmentPaymentOrder(appointmentId: string) {
+  const response = await api.post<AppointmentPaymentOrder>(
+    `/customers/me/appointments/${appointmentId}/payment/order`,
+  );
+  return response.data;
+}
+
+export async function verifyAppointmentPayment(
+  appointmentId: string,
+  payment: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  },
+) {
+  const response = await api.post<{ paymentStatus: "PAID" }>(
+    `/customers/me/appointments/${appointmentId}/payment/verify`,
+    payment,
   );
   return response.data;
 }

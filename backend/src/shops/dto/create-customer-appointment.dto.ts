@@ -1,7 +1,10 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayNotEmpty,
+  ArrayUnique,
   IsDateString,
   IsInt,
+  IsArray,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -16,6 +19,13 @@ export class CreateCustomerAppointmentDto {
   @IsString()
   @IsNotEmpty()
   serviceName!: string;
+
+  @IsArray()
+  @IsOptional()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsString({ each: true })
+  serviceIds?: string[];
 
   /** Omit / null = Any available barber at the shop. */
   @IsOptional()

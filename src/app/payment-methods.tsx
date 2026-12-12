@@ -159,8 +159,9 @@ export default function PaymentMethodsScreen() {
           ))}
 
           <Text style={styles.note}>
-            Online card and UPI checkout will be enabled in a future update.
-            Cash is always available at the shop.
+            When an online booking advance is required, pay securely with
+            Razorpay after the shop approves your booking. Remaining charges
+            are paid at the shop.
           </Text>
         </View>
       </ScrollView>

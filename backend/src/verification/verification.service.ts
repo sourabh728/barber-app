@@ -5,7 +5,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AppointmentStatus, UserRole } from '../../generated/prisma/enums';
+import {
+  AppointmentPaymentStatus,
+  AppointmentStatus,
+  PaymentMode,
+  UserRole,
+} from '../../generated/prisma/enums';
 
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -144,6 +149,28 @@ export class VerificationService {
         detail: 'Duplicate arrival',
       });
       throw new ConflictException('Arrival already recorded for this booking');
+    }
+
+    const settings = await this.prisma.appSettings.findUnique({
+      where: { id: 'default' },
+      select: { paymentMode: true },
+    });
+    if (
+      settings &&
+      settings.paymentMode !== PaymentMode.PAY_AT_SHOP &&
+      appointment.paymentStatus !== AppointmentPaymentStatus.PAID
+    ) {
+      await this.audit({
+        appointmentId: appointment.id,
+        actorUserId: customerId,
+        shopId: shop.id,
+        action: 'ARRIVAL_SCAN',
+        success: false,
+        detail: 'Required online advance has not been paid',
+      });
+      throw new BadRequestException(
+        'Pay the required booking advance before checking in',
+      );
     }
 
     const now = new Date();

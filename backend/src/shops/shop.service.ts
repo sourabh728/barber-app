@@ -6,6 +6,7 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import {
+    AppointmentPaymentStatus,
     AppointmentStatus,
     StaffStatus,
     UserRole,
@@ -29,6 +30,10 @@ import {
     roundPoints,
 } from '../verification/scoring';
 import { VerificationService } from '../verification/verification.service';
+import {
+  catalogMatchesServiceSelection,
+  DEFAULT_SHOP_SERVICES,
+} from './default-shop-services';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { CreateCustomerAppointmentDto } from './dto/create-customer-appointment.dto';
 import { CreateShopServiceDto } from './dto/create-shop-service.dto';
@@ -175,6 +180,12 @@ type ServiceRecord = {
   updatedAt: Date;
 };
 
+type BookingCatalogService = {
+  id: string;
+  name: string;
+  priceInr: number;
+};
+
 function serializeService(service: ServiceRecord) {
   return {
     id: service.id,
@@ -276,6 +287,7 @@ type AppointmentRecord = {
   staffId: string | null;
   priceInr: number;
   status: AppointmentStatus;
+  paymentStatus: AppointmentPaymentStatus;
   date: Date;
   startTime: string;
   endTime: string;
@@ -300,6 +312,7 @@ function serializeAppointment(appointment: AppointmentRecord) {
     staffName: appointment.staff?.name ?? null,
     priceInr: appointment.priceInr,
     status: appointment.status,
+    paymentStatus: appointment.paymentStatus,
     date: formatDateOnly(appointment.date),
     startTime: appointment.startTime,
     endTime: appointment.endTime,
@@ -930,7 +943,7 @@ export class ShopService {
           ? formatAwayUntil(member.awayUntil)
           : null,
       })),
-      services,
+      services: services.length ? services : DEFAULT_SHOP_SERVICES,
       // Reviews are not modeled yet — keep zeros until a Review table exists.
       ratingAverage: 0,
       reviewCount: 0,
@@ -1987,6 +2000,59 @@ export class ShopService {
       );
     }
 
+    const shopServices = await this.prisma.shopService.findMany({
+      where: { shopId: shop.id, active: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      select: { id: true, name: true, priceInr: true },
+    });
+    const availableServices: BookingCatalogService[] = shopServices.length
+      ? shopServices
+      : [...DEFAULT_SHOP_SERVICES];
+    let canonicalServiceName = dto.serviceName.trim();
+    let canonicalPriceInr = dto.priceInr;
+    if (dto.serviceIds) {
+      const servicesById = new Map<string, BookingCatalogService>(
+        availableServices.map(
+          (service): [string, BookingCatalogService] => [service.id, service],
+        ),
+      );
+      const selectedServices = dto.serviceIds.map((serviceId) =>
+        servicesById.get(serviceId),
+      );
+      if (selectedServices.some((service) => !service)) {
+        throw new BadRequestException(
+          'One or more selected services are no longer available. Refresh the shop and try again.',
+        );
+      }
+      const validServices = selectedServices.filter(
+        (service): service is NonNullable<typeof service> =>
+          service !== undefined,
+      );
+      canonicalServiceName = validServices
+        .map((service) => service.name)
+        .join(' + ');
+      canonicalPriceInr = validServices.reduce(
+        (total, service) => total + service.priceInr,
+        0,
+      );
+    } else if (
+      !catalogMatchesServiceSelection(
+        availableServices,
+        canonicalServiceName,
+        canonicalPriceInr,
+      )
+    ) {
+      throw new BadRequestException(
+        'The selected service or price has changed. Refresh the shop and try again.',
+      );
+    }
+
+    if (canonicalServiceName !== dto.serviceName.trim() || canonicalPriceInr !== dto.priceInr) {
+      throw new BadRequestException(
+        'The selected service or price has changed. Refresh the shop and try again.',
+      );
+    }
+
     await this.assertCustomerCanCreateBooking(customer.id);
 
     const status = AppointmentStatus.PENDING;
@@ -2081,9 +2147,9 @@ export class ShopService {
         customerId: customer.id,
         customerName,
         customerPhone: customer.phone?.trim() || null,
-        serviceName: dto.serviceName.trim(),
+        serviceName: canonicalServiceName,
         staffId,
-        priceInr: dto.priceInr,
+        priceInr: canonicalPriceInr,
         status,
         date,
         startTime: dto.startTime,
@@ -2134,6 +2200,16 @@ export class ShopService {
 
     if (!existing) {
       throw new NotFoundException('Appointment not found');
+    }
+
+    if (
+      existing.paymentStatus !== AppointmentPaymentStatus.NOT_REQUIRED &&
+      dto.priceInr !== undefined &&
+      dto.priceInr !== existing.priceInr
+    ) {
+      throw new ConflictException(
+        'The booking price cannot change after online payment has started',
+      );
     }
 
     if (dto.proposeSlot && existing.customerId) {
@@ -2314,10 +2390,16 @@ export class ShopService {
 
         if (statusChanged && appointment.status === AppointmentStatus.CONFIRMED) {
           title = 'Booking approved';
-          body = `Your request for ${appointment.serviceName} at ${existing.shop.name} has been approved. Please pay first to confirm your booking.`;
+          body = `Your request for ${appointment.serviceName} at ${existing.shop.name} has been approved. Please pay the required advance with Razorpay to confirm your booking.`;
         } else if (statusChanged && appointment.status === AppointmentStatus.REJECTED) {
           title = 'Request declined';
           body = `Your request for ${appointment.serviceName} at ${existing.shop.name} was not accepted. Please raise a new request for another time or barber.`;
+        } else if (
+          statusChanged &&
+          appointment.status === AppointmentStatus.CANCELLED &&
+          appointment.paymentStatus === AppointmentPaymentStatus.PAID
+        ) {
+          body += ' The Razorpay advance needs manual refund processing by the shop.';
         } else if (suggestedNewTime) {
           title = 'New time suggested';
           body = `Your booking at ${existing.shop.name} for ${appointment.serviceName} ${changes.join(' and ')}. Open History to review.`;

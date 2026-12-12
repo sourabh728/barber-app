@@ -3,7 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AppointmentStatus } from '../../generated/prisma/enums';
+import {
+  AppointmentPaymentStatus,
+  AppointmentStatus,
+} from '../../generated/prisma/enums';
 
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -23,6 +26,7 @@ type CustomerAppointmentRecord = {
   staffId: string | null;
   priceInr: number;
   status: AppointmentStatus;
+  paymentStatus: AppointmentPaymentStatus;
   date: Date;
   startTime: string;
   endTime: string;
@@ -51,6 +55,7 @@ function serializeCustomerAppointment(appointment: CustomerAppointmentRecord) {
     staffName: appointment.staff?.name ?? null,
     priceInr: appointment.priceInr,
     status: appointment.status,
+    paymentStatus: appointment.paymentStatus,
     date: formatDateOnly(appointment.date),
     startTime: appointment.startTime,
     endTime: appointment.endTime,
@@ -229,7 +234,7 @@ export class CustomerService {
     await this.notificationsService.create({
       userId: existing.shop.ownerId,
       title: 'Booking cancelled',
-      body: `${appointment.customerName} cancelled their booking for ${appointment.serviceName} on ${formatDateOnly(appointment.date)}.`,
+      body: `${appointment.customerName} cancelled their booking for ${appointment.serviceName} on ${formatDateOnly(appointment.date)}.${appointment.paymentStatus === AppointmentPaymentStatus.PAID ? ' The Razorpay advance was paid; a shop/admin must process the refund manually.' : ''}`,
       href: '/barber/appointments',
       appointmentId: appointment.id,
     });

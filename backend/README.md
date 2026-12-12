@@ -34,6 +34,17 @@ bookings (including active bookings); deleting a barber also removes owned
 shops and all of their bookings. Linked onboarding QR codes become unclaimed.
 Existing access tokens for deleted accounts are rejected.
 
+## Razorpay booking advances
+
+Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the API environment. Start
+with Razorpay Test Mode credentials; keep the secret on the server and never
+put it in the mobile app. The Android app creates an order through the API and
+the API verifies Razorpay's checkout signature before marking the advance paid.
+
+The existing payment settings determine the advance amount. A paid booking
+cancelled later is not refunded automatically; the shop/admin must process the
+refund in Razorpay.
+
 ## Project setup
 
 ```bash

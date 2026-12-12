@@ -196,6 +196,10 @@ model Appointment {
   /// Price in INR rupees (whole units)
   priceInr      Int
   status        AppointmentStatus @default(PENDING)
+  paymentStatus AppointmentPaymentStatus @default(NOT_REQUIRED)
+  razorpayOrderId String? @unique
+  razorpayPaymentId String? @unique
+  paymentAmountPaise Int?
   /// Calendar date only
   date          DateTime          @db.Date
   /// 24h "HH:mm" start
@@ -308,6 +312,12 @@ enum PaymentMode {
   ONLINE_FEE_REST_AT_SHOP
   /// Customers pay a percentage upfront and the rest at the shop
   PERCENTAGE_ONLINE_REST_AT_SHOP
+}
+
+enum AppointmentPaymentStatus {
+  NOT_REQUIRED
+  PENDING
+  PAID
 }
 
 /// Singleton platform settings (id = "default") managed by ADMIN.

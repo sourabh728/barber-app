@@ -26,7 +26,7 @@ export async function fetchPublicSettings() {
 export function formatPaymentLabel(
   settings: Pick<
     PublicAppSettings,
-    "paymentMode" | "bookingFeeInr" | "payoutUpiId"
+    "paymentMode" | "bookingFeeInr"
   > | null,
   priceInr?: number,
 ): string {
@@ -36,15 +36,16 @@ export function formatPaymentLabel(
       : "Pay at shop";
   }
 
-  const upi = settings.payoutUpiId ? ` (UPI: ${settings.payoutUpiId})` : "";
-
   if (settings.paymentMode === "ONLINE_FEE_REST_AT_SHOP") {
-    const fee = settings.bookingFeeInr;
+    const fee =
+      priceInr != null
+        ? Math.min(priceInr, Math.max(0, settings.bookingFeeInr))
+        : Math.max(0, settings.bookingFeeInr);
     const rest =
       priceInr != null
         ? ` · rest ₹${Math.max(0, priceInr - fee).toLocaleString("en-IN")} at shop`
         : " · rest at shop after service";
-    return `Pay ₹${fee} online now${rest}${upi}`;
+    return `Pay ₹${fee.toLocaleString("en-IN")} online with Razorpay${rest}`;
   }
 
   const percent = Math.max(1, Math.min(100, Number(settings.bookingFeeInr) || 0));
@@ -58,5 +59,5 @@ export function formatPaymentLabel(
       : " · rest at shop after service";
   const amountText =
     onlineAmount != null ? ` (₹${onlineAmount.toLocaleString("en-IN")})` : "";
-  return `Pay ${percent}% online now${amountText}${restText}${upi}`;
+  return `Pay ${percent}% online with Razorpay${amountText}${restText}`;
 }
