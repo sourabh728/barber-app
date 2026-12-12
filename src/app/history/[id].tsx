@@ -6,7 +6,7 @@ import {
     useLocalSearchParams,
     useRouter,
 } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Platform,
@@ -28,12 +28,14 @@ import { CancelBookingDialog } from "@/components/cancel-booking-dialog";
 import {
     cancelMyBooking,
     createAppointmentPaymentOrder,
+    fetchAppointmentPaymentQuote,
     fetchMyBooking,
     getCustomerBookingErrorMessage,
     respondToSlotSuggestion,
     verifyAppointmentPayment,
     type CustomerBooking,
 } from "@/services/customer-bookings-api";
+import type { PaymentBreakdown } from "@/services/payment-breakdown";
 import {
     fetchPublicSettings,
     formatPaymentLabel,
@@ -200,6 +202,27 @@ export default function BookingRequestDetailScreen() {
   );
   const [serviceQrLoading, setServiceQrLoading] = useState(false);
   const [pollError, setPollError] = useState("");
+  const [paymentBreakdown, setPaymentBreakdown] =
+    useState<PaymentBreakdown | null>(null);
+
+  const needsOnlinePayment =
+    Platform.OS === "android" &&
+    booking?.status === "CONFIRMED" &&
+    booking.paymentStatus !== "PAID" &&
+    paymentSettings !== null &&
+    paymentSettings.paymentMode !== "PAY_AT_SHOP";
+
+  useEffect(() => {
+    if (!needsOnlinePayment || !bookingId) return;
+
+    const controller = new AbortController();
+    fetchAppointmentPaymentQuote(bookingId, controller.signal)
+      .then((quote) => setPaymentBreakdown(quote.breakdown))
+      .catch(() => {
+        if (!controller.signal.aborted) setPaymentBreakdown(null);
+      });
+    return () => controller.abort();
+  }, [needsOnlinePayment, bookingId]);
 
   const onBookingUpdate = useCallback((data: CustomerBooking) => {
     setBooking((current) =>
@@ -298,7 +321,7 @@ export default function BookingRequestDetailScreen() {
       );
       showAppAlert(
         "Payment successful",
-        "Your booking advance has been received.",
+        "Your payment was received and your booking is confirmed.",
       );
     } catch (error) {
       const detail =
@@ -410,12 +433,8 @@ export default function BookingRequestDetailScreen() {
                 <BookingConfirmedCard
                   booking={booking}
                   paymentSettings={paymentSettings}
-                  canPayOnline={
-                    Platform.OS === "android" &&
-                    paymentSettings !== null &&
-                    paymentSettings.paymentMode !== "PAY_AT_SHOP" &&
-                    booking.paymentStatus !== "PAID"
-                  }
+                  canPayOnline={needsOnlinePayment}
+                  paymentBreakdown={needsOnlinePayment ? paymentBreakdown : null}
                   paymentBusy={paying}
                   onPayOnline={() => void payOnline()}
                   onViewHistory={() => router.replace("/history")}

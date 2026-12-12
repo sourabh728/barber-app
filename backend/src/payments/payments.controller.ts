@@ -1,4 +1,4 @@
-import { Controller, Body, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Controller, Body, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { UserRole } from '../../generated/prisma/enums';
 
@@ -18,6 +18,17 @@ type AuthenticatedRequest = Request & {
 @Roles(UserRole.CUSTOMER)
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
+
+  @Get('quote')
+  getQuote(
+    @Param('appointmentId') appointmentId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.paymentsService.getAppointmentPaymentQuote(
+      req.user.userId,
+      appointmentId,
+    );
+  }
 
   @Post('order')
   createOrder(

@@ -30,6 +30,8 @@ import {
     type CustomerBooking,
     type CustomerBookingLimit,
 } from "@/services/customer-bookings-api";
+import { PaymentBreakdownView } from "@/components/payment-breakdown-view";
+import { computePaymentBreakdown } from "@/services/payment-breakdown";
 import {
     fetchPublicSettings,
     formatPaymentLabel,
@@ -1032,13 +1034,19 @@ export default function ShopBookAppointmentScreen() {
               <Text style={styles.reviewValue}>
                 {formatPaymentLabel(paymentSettings, totalAmount)}
               </Text>
-              {(paymentSettings?.paymentMode === "ONLINE_FEE_REST_AT_SHOP" ||
-                paymentSettings?.paymentMode === "PERCENTAGE_ONLINE_REST_AT_SHOP") &&
-              paymentSettings ? (
-                <Text style={styles.bookedAs}>
-                  Pay the required advance securely with Razorpay after the
-                  shop approves your booking.
-                </Text>
+              {paymentSettings && paymentSettings.paymentMode !== "PAY_AT_SHOP" ? (
+                <>
+                  <View style={styles.reviewSpacer}>
+                    <PaymentBreakdownView
+                      breakdown={computePaymentBreakdown(totalAmount)}
+                    />
+                  </View>
+                  <Text style={styles.bookedAs}>
+                    You pay this securely with Razorpay (UPI apps such as
+                    PhonePe and Google Pay, cards and more) after the shop
+                    approves your booking.
+                  </Text>
+                </>
               ) : null}
 
               {user?.name ? (

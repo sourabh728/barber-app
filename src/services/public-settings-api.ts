@@ -1,4 +1,10 @@
 import { api } from "@/services/api";
+import {
+  ADVANCE_PERCENT,
+  computePaymentBreakdown,
+  formatPaise,
+  FULL_ONLINE_BELOW_INR,
+} from "@/services/payment-breakdown";
 
 export type PaymentMode =
   | "PAY_AT_SHOP"
@@ -36,28 +42,13 @@ export function formatPaymentLabel(
       : "Pay at shop";
   }
 
-  if (settings.paymentMode === "ONLINE_FEE_REST_AT_SHOP") {
-    const fee =
-      priceInr != null
-        ? Math.min(priceInr, Math.max(0, settings.bookingFeeInr))
-        : Math.max(0, settings.bookingFeeInr);
-    const rest =
-      priceInr != null
-        ? ` · rest ₹${Math.max(0, priceInr - fee).toLocaleString("en-IN")} at shop`
-        : " · rest at shop after service";
-    return `Pay ₹${fee.toLocaleString("en-IN")} online with Razorpay${rest}`;
+  if (priceInr == null) {
+    return `Pay a ${ADVANCE_PERCENT}% advance online with Razorpay (full amount under ₹${FULL_ONLINE_BELOW_INR}) · rest at shop after service`;
   }
 
-  const percent = Math.max(1, Math.min(100, Number(settings.bookingFeeInr) || 0));
-  const onlineAmount =
-    priceInr != null ? Math.round((priceInr * percent) / 100) : null;
-  const restAmount =
-    priceInr != null ? Math.max(0, priceInr - (onlineAmount ?? 0)) : null;
-  const restText =
-    restAmount != null
-      ? ` · rest ₹${restAmount.toLocaleString("en-IN")} at shop`
-      : " · rest at shop after service";
-  const amountText =
-    onlineAmount != null ? ` (₹${onlineAmount.toLocaleString("en-IN")})` : "";
-  return `Pay ${percent}% online with Razorpay${amountText}${restText}`;
+  const breakdown = computePaymentBreakdown(priceInr);
+  if (breakdown.balanceAtShopPaise === 0) {
+    return `Pay ${formatPaise(breakdown.payablePaise)} online with Razorpay (full amount + fees)`;
+  }
+  return `Pay ${formatPaise(breakdown.payablePaise)} online with Razorpay (${breakdown.advancePercent}% advance + fees) · rest ${formatPaise(breakdown.balanceAtShopPaise)} at shop`;
 }

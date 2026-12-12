@@ -200,6 +200,10 @@ model Appointment {
   razorpayOrderId String? @unique
   razorpayPaymentId String? @unique
   paymentAmountPaise Int?
+  /// Breakdown of paymentAmountPaise (advance + platform fee + gateway fee)
+  paymentAdvancePaise Int?
+  paymentPlatformFeePaise Int?
+  paymentGatewayFeePaise Int?
   /// Calendar date only
   date          DateTime          @db.Date
   /// 24h "HH:mm" start

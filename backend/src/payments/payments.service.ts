@@ -18,6 +18,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { VerifyAppointmentPaymentDto } from './dto/verify-appointment-payment.dto';
+import {
+  ADVANCE_PERCENT,
+  computePaymentBreakdown,
+  PaymentBreakdown,
+} from './payment-breakdown';
 
 type RazorpayOrderResponse = {
   id: string;
@@ -69,31 +74,54 @@ export class PaymentsService {
     return { keyId, keySecret };
   }
 
-  private getAdvanceAmountInRupees(
-    mode: PaymentMode,
-    configuredValue: number,
-    appointmentPrice: number,
-  ) {
+  private assertOnlinePaymentEnabled(mode: PaymentMode) {
     if (mode === PaymentMode.PAY_AT_SHOP) {
       throw new BadRequestException(
         'Online payment is not required for this booking',
       );
     }
+  }
 
-    const amount =
-      mode === PaymentMode.ONLINE_FEE_REST_AT_SHOP
-        ? Math.min(appointmentPrice, Math.max(0, configuredValue))
-        : (appointmentPrice *
-            Math.max(1, Math.min(100, Number(configuredValue) || 0))) /
-          100;
-
-    const rounded = Math.round(amount);
-    if (!Number.isSafeInteger(rounded) || rounded <= 0) {
-      throw new BadRequestException(
-        'The configured online booking amount must be greater than zero',
-      );
+  private breakdownForPrice(priceInr: number): PaymentBreakdown {
+    try {
+      return computePaymentBreakdown(priceInr);
+    } catch {
+      throw new BadRequestException('The booking amount is invalid');
     }
-    return rounded;
+  }
+
+  private storedBreakdown(appointment: {
+    priceInr: number;
+    paymentAmountPaise: number | null;
+    paymentAdvancePaise: number | null;
+    paymentPlatformFeePaise: number | null;
+    paymentGatewayFeePaise: number | null;
+  }): PaymentBreakdown | null {
+    const {
+      paymentAmountPaise: payablePaise,
+      paymentAdvancePaise: advancePaise,
+      paymentPlatformFeePaise: platformFeePaise,
+      paymentGatewayFeePaise: gatewayFeePaise,
+    } = appointment;
+    if (
+      payablePaise == null ||
+      advancePaise == null ||
+      platformFeePaise == null ||
+      gatewayFeePaise == null
+    ) {
+      return null;
+    }
+
+    const totalPaise = appointment.priceInr * 100;
+    return {
+      totalPaise,
+      advancePercent: advancePaise >= totalPaise ? 100 : ADVANCE_PERCENT,
+      advancePaise,
+      platformFeePaise,
+      gatewayFeePaise,
+      payablePaise,
+      balanceAtShopPaise: Math.max(0, totalPaise - advancePaise),
+    };
   }
 
   private async createRazorpayOrder(
@@ -161,6 +189,10 @@ export class PaymentsService {
     appointment: {
       razorpayOrderId: string | null;
       paymentAmountPaise: number | null;
+      paymentAdvancePaise: number | null;
+      paymentPlatformFeePaise: number | null;
+      paymentGatewayFeePaise: number | null;
+      priceInr: number;
       serviceName: string;
       customer: { name: string; email: string; phone: string | null } | null;
     },
@@ -176,6 +208,7 @@ export class PaymentsService {
       amount: appointment.paymentAmountPaise,
       currency: 'INR',
       description: appointment.serviceName,
+      breakdown: this.storedBreakdown(appointment),
       prefill: {
         ...(appointment.customer?.name
           ? { name: appointment.customer.name }
@@ -216,7 +249,7 @@ export class PaymentsService {
 
     const settings = await this.prisma.appSettings.findUnique({
       where: { id: 'default' },
-      select: { paymentMode: true, bookingFeeInr: true },
+      select: { paymentMode: true },
     });
     if (!settings) {
       throw new ServiceUnavailableException(
@@ -224,20 +257,13 @@ export class PaymentsService {
       );
     }
 
-    const amountInRupees = this.getAdvanceAmountInRupees(
-      settings.paymentMode,
-      settings.bookingFeeInr,
-      appointment.priceInr,
-    );
-    const amountPaise = amountInRupees * 100;
-    if (!Number.isSafeInteger(amountPaise)) {
-      throw new BadRequestException('The booking amount is invalid');
-    }
+    this.assertOnlinePaymentEnabled(settings.paymentMode);
+    const breakdown = this.breakdownForPrice(appointment.priceInr);
 
     const razorpayOrder = await this.createRazorpayOrder(
       keyId,
       keySecret,
-      amountPaise,
+      breakdown.payablePaise,
       appointment.id,
     );
 
@@ -253,6 +279,9 @@ export class PaymentsService {
         paymentStatus: AppointmentPaymentStatus.PENDING,
         razorpayOrderId: razorpayOrder.id,
         paymentAmountPaise: razorpayOrder.amount,
+        paymentAdvancePaise: breakdown.advancePaise,
+        paymentPlatformFeePaise: breakdown.platformFeePaise,
+        paymentGatewayFeePaise: breakdown.gatewayFeePaise,
       },
     });
 
@@ -267,6 +296,41 @@ export class PaymentsService {
     }
 
     return this.orderCheckoutOptions(latest, keyId);
+  }
+
+  async getAppointmentPaymentQuote(userId: string, appointmentId: string) {
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { id: appointmentId, customerId: userId },
+      select: {
+        priceInr: true,
+        paymentStatus: true,
+        paymentAmountPaise: true,
+        paymentAdvancePaise: true,
+        paymentPlatformFeePaise: true,
+        paymentGatewayFeePaise: true,
+      },
+    });
+    if (!appointment) {
+      throw new NotFoundException('Booking not found');
+    }
+
+    const settings = await this.prisma.appSettings.findUnique({
+      where: { id: 'default' },
+      select: { paymentMode: true },
+    });
+    if (!settings) {
+      throw new ServiceUnavailableException(
+        'Online payment settings are unavailable',
+      );
+    }
+    this.assertOnlinePaymentEnabled(settings.paymentMode);
+
+    return {
+      paymentStatus: appointment.paymentStatus,
+      breakdown:
+        this.storedBreakdown(appointment) ??
+        this.breakdownForPrice(appointment.priceInr),
+    };
   }
 
   async verifyAppointmentPayment(

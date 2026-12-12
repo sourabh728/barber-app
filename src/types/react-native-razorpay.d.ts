@@ -14,6 +14,16 @@ declare module "react-native-razorpay" {
     theme?: {
       color?: string;
     };
+    config?: {
+      display: {
+        blocks: Record<
+          string,
+          { name: string; instruments: { method: string }[] }
+        >;
+        sequence: string[];
+        preferences: { show_default_blocks: boolean };
+      };
+    };
   };
 
   type PaymentSuccess = {

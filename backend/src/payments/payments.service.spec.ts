@@ -19,7 +19,7 @@ describe('PaymentsService', () => {
     jest.restoreAllMocks();
   });
 
-  it('creates a server-priced Razorpay order for the configured fixed advance', async () => {
+  it('creates a server-priced Razorpay order with the advance and fees', async () => {
     const updateMany = jest
       .fn<Promise<{ count: number }>, [unknown]>()
       .mockResolvedValue({ count: 1 });
@@ -30,6 +30,9 @@ describe('PaymentsService', () => {
       paymentStatus: AppointmentPaymentStatus.NOT_REQUIRED,
       razorpayOrderId: null,
       paymentAmountPaise: null,
+      paymentAdvancePaise: null,
+      paymentPlatformFeePaise: null,
+      paymentGatewayFeePaise: null,
       serviceName: 'Haircut',
       priceInr: 120,
       customer: {
@@ -47,14 +50,16 @@ describe('PaymentsService', () => {
             ...appointment,
             paymentStatus: AppointmentPaymentStatus.PENDING,
             razorpayOrderId: 'order_test123',
-            paymentAmountPaise: 2500,
+            paymentAmountPaise: 6387,
+            paymentAdvancePaise: 6000,
+            paymentPlatformFeePaise: 240,
+            paymentGatewayFeePaise: 147,
           }),
         updateMany,
       },
       appSettings: {
         findUnique: jest.fn().mockResolvedValue({
           paymentMode: PaymentMode.ONLINE_FEE_REST_AT_SHOP,
-          bookingFeeInr: 25,
         }),
       },
     } as unknown as PrismaService;
@@ -73,7 +78,7 @@ describe('PaymentsService', () => {
       new Response(
         JSON.stringify({
           id: 'order_test123',
-          amount: 2500,
+          amount: 6387,
           currency: 'INR',
         }),
         { status: 200 },
@@ -86,8 +91,16 @@ describe('PaymentsService', () => {
     ).resolves.toMatchObject({
       keyId: 'rzp_test_key',
       orderId: 'order_test123',
-      amount: 2500,
+      amount: 6387,
       currency: 'INR',
+      breakdown: {
+        advancePercent: 50,
+        advancePaise: 6000,
+        platformFeePaise: 240,
+        gatewayFeePaise: 147,
+        payablePaise: 6387,
+        balanceAtShopPaise: 6000,
+      },
     });
 
     const body = fetchSpy.mock.calls[0]?.[1]?.body;
@@ -98,7 +111,7 @@ describe('PaymentsService', () => {
       amount: number;
       currency: string;
     };
-    expect(requestBody).toMatchObject({ amount: 2500, currency: 'INR' });
+    expect(requestBody).toMatchObject({ amount: 6387, currency: 'INR' });
     const updateData = updateMany.mock.calls[0]?.[0] as {
       data: {
         paymentStatus: AppointmentPaymentStatus;
@@ -107,7 +120,10 @@ describe('PaymentsService', () => {
     };
     expect(updateData.data).toMatchObject({
       paymentStatus: AppointmentPaymentStatus.PENDING,
-      paymentAmountPaise: 2500,
+      paymentAmountPaise: 6387,
+      paymentAdvancePaise: 6000,
+      paymentPlatformFeePaise: 240,
+      paymentGatewayFeePaise: 147,
     });
   });
 

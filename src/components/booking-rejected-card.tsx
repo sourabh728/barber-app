@@ -40,14 +40,11 @@ export function BookingRejectedCard({
   const { user } = useSession();
   const displayName = user?.name?.trim() || booking.customerName;
   const paymentMode = paymentSettings?.paymentMode ?? "PAY_AT_SHOP";
-  const fee = paymentSettings?.bookingFeeInr ?? 11;
 
   const bodyCopy =
-    paymentMode === "ONLINE_FEE_REST_AT_SHOP"
-      ? `Your request was not accepted. Please raise a new request for another time or barber. You can try another slot with a small deposit of ₹${fee}, or choose a different barber.`
-      : paymentMode === "PERCENTAGE_ONLINE_REST_AT_SHOP"
-        ? `Your request was not accepted. Please raise a new request for another time or barber. You can try another slot and pay ${fee}% upfront, or choose a different barber.`
-        : "Your request was not accepted. Please raise a new request for another time or barber, or try a different slot.";
+    paymentMode !== "PAY_AT_SHOP"
+      ? "Your request was not accepted. Please raise a new request for another time or barber. You can try another slot and pay a 50% advance online after approval (full amount for bookings under ₹100), or choose a different barber."
+      : "Your request was not accepted. Please raise a new request for another time or barber, or try a different slot.";
 
   return (
     <View style={styles.wrap}>

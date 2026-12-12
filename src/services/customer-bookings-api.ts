@@ -1,6 +1,7 @@
 import { api } from "./api";
 import { isAxiosError } from "axios";
 
+import type { PaymentBreakdown } from "./payment-breakdown";
 import type { AppointmentStatus } from "./shop-appointments-api";
 
 export type CustomerBooking = {
@@ -130,12 +131,29 @@ export type AppointmentPaymentOrder = {
   amount: number;
   currency: "INR";
   description: string;
+  breakdown: PaymentBreakdown | null;
   prefill: {
     name?: string;
     email?: string;
     contact?: string;
   };
 };
+
+export type AppointmentPaymentQuote = {
+  paymentStatus: "NOT_REQUIRED" | "PENDING" | "PAID";
+  breakdown: PaymentBreakdown;
+};
+
+export async function fetchAppointmentPaymentQuote(
+  appointmentId: string,
+  signal?: AbortSignal,
+) {
+  const response = await api.get<AppointmentPaymentQuote>(
+    `/customers/me/appointments/${appointmentId}/payment/quote`,
+    { signal },
+  );
+  return response.data;
+}
 
 export async function createAppointmentPaymentOrder(appointmentId: string) {
   const response = await api.post<AppointmentPaymentOrder>(

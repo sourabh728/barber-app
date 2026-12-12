@@ -8,7 +8,9 @@ import {
 } from "react-native";
 
 import { useSession } from "@/context/session-provider";
+import { PaymentBreakdownView } from "@/components/payment-breakdown-view";
 import type { CustomerBooking } from "@/services/customer-bookings-api";
+import { formatPaise, type PaymentBreakdown } from "@/services/payment-breakdown";
 import {
     formatPaymentLabel,
     type PublicAppSettings,
@@ -18,6 +20,7 @@ type BookingConfirmedCardProps = {
   booking: CustomerBooking;
   paymentSettings: PublicAppSettings | null;
   canPayOnline: boolean;
+  paymentBreakdown?: PaymentBreakdown | null;
   paymentBusy: boolean;
   onPayOnline: () => void;
   onViewHistory: () => void;
@@ -79,6 +82,7 @@ export function BookingConfirmedCard({
   booking,
   paymentSettings,
   canPayOnline,
+  paymentBreakdown = null,
   paymentBusy,
   onPayOnline,
   onViewHistory,
@@ -113,7 +117,7 @@ export function BookingConfirmedCard({
       <Text style={styles.heading}>Booking Confirmation</Text>
       <Text style={styles.subheading}>
         {advanceRequired && !advancePaid
-          ? "Your booking is approved. Pay the required advance securely with Razorpay before checking in."
+          ? "Your booking is approved. Review the payment below and pay the advance securely before checking in."
           : "Your booking is approved. We look forward to seeing you."}
       </Text>
 
@@ -163,21 +167,33 @@ export function BookingConfirmedCard({
       </TouchableOpacity>
 
       {canPayOnline && !advancePaid ? (
-        <TouchableOpacity
-          style={[styles.pillButton, paymentBusy ? styles.buttonDisabled : null]}
-          onPress={onPayOnline}
-          disabled={paymentBusy}
-          accessibilityRole="button"
-          accessibilityLabel="Pay booking advance with Razorpay"
-        >
-          <Text style={styles.pillButtonText}>
-            {paymentBusy
-              ? "Opening Razorpay..."
-              : booking.paymentStatus === "PENDING"
-                ? "Complete advance payment"
-                : "Pay advance with Razorpay"}
+        <>
+          {paymentBreakdown ? (
+            <PaymentBreakdownView breakdown={paymentBreakdown} tone="dark" />
+          ) : null}
+          <TouchableOpacity
+            style={[
+              styles.pillButton,
+              paymentBusy ? styles.buttonDisabled : null,
+            ]}
+            onPress={onPayOnline}
+            disabled={paymentBusy}
+            accessibilityRole="button"
+            accessibilityLabel="Pay booking advance with Razorpay"
+          >
+            <Text style={styles.pillButtonText}>
+              {paymentBusy
+                ? "Opening payment options..."
+                : paymentBreakdown
+                  ? `Pay ${formatPaise(paymentBreakdown.payablePaise)} now`
+                  : "Pay advance now"}
+            </Text>
+          </TouchableOpacity>
+          <Text style={styles.payHint}>
+            Choose UPI (PhonePe, Google Pay and other apps), cards or
+            netbanking on the next screen.
           </Text>
-        </TouchableOpacity>
+        </>
       ) : null}
 
       {(!advanceRequired || advancePaid) && (
@@ -297,5 +313,11 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.6,
+  },
+  payHint: {
+    color: "#94A3B8",
+    fontSize: 12,
+    fontWeight: "600",
+    textAlign: "center",
   },
 });
