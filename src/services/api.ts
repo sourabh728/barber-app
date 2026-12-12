@@ -2,14 +2,14 @@ import { create } from "axios";
 import { Platform } from "react-native";
 
 /**
- * Production API is hosted on Render. Local Nest is optional for developers.
+ * Production API is hosted on Hostinger. Local Nest is optional for developers.
  * Android emulator cannot reach a host Nest via localhost/127.0.0.1 — use 10.0.2.2.
  */
-const RENDER_API_URL = "https://barber-app-hmy9.onrender.com";
+const PRODUCTION_API_URL = "https://trimshim.com";
 
 function resolveApiBaseUrl() {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
-  const url = configured || RENDER_API_URL;
+  const url = configured || PRODUCTION_API_URL;
 
   if (Platform.OS !== "android") {
     return url.replace(/\/$/, "");
@@ -30,7 +30,7 @@ function resolveApiBaseUrl() {
 
 export const apiBaseUrl = resolveApiBaseUrl();
 
-/** Render free tier can take 30–60s to wake; keep client timeout above that. */
+/** Remote hosts can have slow cold starts; keep the client timeout generous. */
 const isRemoteApi = /^https?:\/\//i.test(apiBaseUrl) && !/localhost|127\.0\.0\.1|10\.0\.2\.2/i.test(apiBaseUrl);
 
 export const api = create({

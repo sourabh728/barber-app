@@ -34,6 +34,16 @@ bookings (including active bookings); deleting a barber also removes owned
 shops and all of their bookings. Linked onboarding QR codes become unclaimed.
 Existing access tokens for deleted accounts are rejected.
 
+## Hostinger deployment
+
+Create a separate Node.js app for the API (not the Expo app at the repo root):
+
+- Root directory: `backend`, framework: NestJS, Node.js 22
+- Build script: `build` (generates the Prisma client and compiles Nest)
+- Output directory: `dist`, entry file: `src/main.js`
+- Environment variables: the same ones listed in `render.yaml` (including `DATABASE_URL` and the Razorpay keys)
+- Run `npx prisma migrate deploy` against the database for new migrations; Hostinger only starts the entry file, so it is not run automatically.
+
 ## Razorpay booking advances
 
 Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the API environment. Start
