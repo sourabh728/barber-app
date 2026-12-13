@@ -28,6 +28,33 @@ model User {
   appointments  Appointment[]
   notifications Notification[]
   favoriteShops FavoriteShop[]
+  payoutMethod  BarberPayoutMethod?
+}
+
+model BarberPayoutMethod {
+  id              String             @id @default(uuid())
+  ownerId         String             @unique
+  owner           User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  accountName     String?
+  upiId           String?
+  status          PayoutReviewStatus @default(NOT_SUBMITTED)
+  revision        Int                @default(0)
+  rejectionReason String?
+  submittedAt     DateTime?
+  reviewedAt      DateTime?
+  reviewedById    String?
+  reminderSentAt  DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([status, submittedAt])
+}
+
+enum PayoutReviewStatus {
+  NOT_SUBMITTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
 }
 
 /// A customer's saved ("favourite") shop.
@@ -204,6 +231,12 @@ model Appointment {
   paymentAdvancePaise Int?
   paymentPlatformFeePaise Int?
   paymentGatewayFeePaise Int?
+  /// First transition to COMPLETED after the payout tracking migration.
+  firstCompletedAt DateTime? @db.Timestamptz(3)
+  /// Most recent transition to COMPLETED; cleared if the booking is reopened.
+  completedAt DateTime? @db.Timestamptz(3)
+  /// Completed bookings that predate tracking must not be paid automatically.
+  payoutManualReview Boolean @default(false)
   /// Calendar date only
   date          DateTime          @db.Date
   /// 24h "HH:mm" start
@@ -248,6 +281,7 @@ model Appointment {
   @@index([customerId, date])
   @@index([staffId, actualStartAt])
   @@index([scoredAt])
+  @@index([status, completedAt])
 }
 
 /// One arrival verification per booking (prevents duplicate arrival records).

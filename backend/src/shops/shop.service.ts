@@ -1739,11 +1739,11 @@ export class ShopService {
 
   /**
    * Onboarding checklist for shop owners.
-   * Weights: basics 25, staff 25, services 25, schedule+holidays 25.
+   * Includes payment details reviewed by an administrator.
    */
   async getMySetupProgress(ownerId: string) {
     const shop = await this.findOwnerShop(ownerId);
-    const [staffCount, serviceCount, holidayCount] = await Promise.all([
+    const [staffCount, serviceCount, holidayCount, payoutMethod] = await Promise.all([
       this.prisma.shopStaff.count({
         where: { shopId: shop.id, status: StaffStatus.ACTIVE },
       }),
@@ -1751,6 +1751,10 @@ export class ShopService {
         where: { shopId: shop.id, active: true },
       }),
       this.prisma.shopHoliday.count({ where: { shopId: shop.id } }),
+      this.prisma.barberPayoutMethod.findUnique({
+        where: { ownerId },
+        select: { status: true },
+      }),
     ]);
 
     const basicsComplete = Boolean(
@@ -1776,7 +1780,7 @@ export class ShopService {
         label: 'Shop basic details',
         hint: 'Name, address, city, state, pincode, phone',
         complete: basicsComplete,
-        weight: 25,
+        weight: 20,
         href: '/edit-profile',
       },
       {
@@ -1784,7 +1788,7 @@ export class ShopService {
         label: 'Add staff',
         hint: 'At least one active barber',
         complete: staffCount > 0,
-        weight: 25,
+        weight: 20,
         href: '/barber/staff',
       },
       {
@@ -1792,7 +1796,7 @@ export class ShopService {
         label: 'Add services',
         hint: 'At least one service with price',
         complete: serviceCount > 0,
-        weight: 25,
+        weight: 20,
         href: '/barber/services',
       },
       {
@@ -1800,8 +1804,16 @@ export class ShopService {
         label: 'Schedule & holidays',
         hint: 'Hours set, plus shop photo or holidays',
         complete: scheduleComplete,
-        weight: 25,
+        weight: 20,
         href: '/barber/schedule',
+      },
+      {
+        key: 'payout',
+        label: 'Payment method',
+        hint: 'Add UPI details and complete admin review',
+        complete: payoutMethod?.status === 'APPROVED',
+        weight: 20,
+        href: '/barber/payment-method',
       },
     ] as const;
 

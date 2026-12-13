@@ -114,6 +114,7 @@
           <button class="nav-button" data-section="accounts">Customers & barbers</button>
           <button class="nav-button" data-section="points">Points</button>
           <button class="nav-button" data-section="payments">Payments</button>
+          <button class="nav-button" data-section="notifications">Notifications <span id="notification-count"></span></button>
           <button class="nav-button" data-section="maintenance">Maintenance</button>
           <button class="nav-button" data-section="qr-codes">Shop QR codes</button>
         </nav>
@@ -162,6 +163,15 @@
               <p class="help">Payout information is only visible here to an authenticated administrator. The public settings API only exposes its limited public slice.</p>
               <button class="primary" type="submit">Save payment settings</button>
             </form>
+            <div class="panel">
+              <h2>Barber payment method reviews</h2>
+              <p class="help">Manually check the account holder and UPI details before approving. Approval does not link Razorpay or enable payouts.</p>
+              <div id="payout-reviews" class="loading">Loading reviews…</div>
+            </div>
+          </section>
+          <section id="section-notifications" class="section">
+            <div class="page-head"><div><h1>Notifications</h1><div class="subtle">Payment review activity and other updates.</div></div></div>
+            <div class="panel"><div id="notifications-content" class="loading">Loading notifications…</div></div>
           </section>
           <section id="section-maintenance" class="section">
             <div class="page-head"><div><h1>Maintenance</h1><div class="subtle">Control the app-wide maintenance banner.</div></div></div>
@@ -187,7 +197,7 @@
       (() => {
         const tokenKey = "trimshim-admin-token";
         const $ = (id) => document.getElementById(id);
-        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), report: null };
+        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), report: null, payoutReviews: [], notifications: [], notificationCount: 0 };
         const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
         const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
         const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -285,6 +295,83 @@
         }));
         $("sign-out").addEventListener("click", signOut);
         $("refresh").addEventListener("click", () => loadDashboard().catch((error) => showMessage(error.message)));
+
+        function renderPayoutReviews() {
+          const rows = state.payoutReviews;
+          $("payout-reviews").innerHTML = rows.length ? rows.map((item) => `
+            <div class="payout-review card" style="margin-top:12px" data-id="${escapeHtml(item.id)}">
+              <strong>${escapeHtml(item.owner.name)}</strong>
+              <div class="subtle">${escapeHtml(item.owner.email)} · ${escapeHtml(item.owner.shops.map((shop) => shop.name).join(", ") || "No shop")}</div>
+              <div>Account holder: ${escapeHtml(item.accountName)}</div>
+              <div>UPI ID: ${escapeHtml(item.upiId)}</div>
+              <div>Status: <span class="pill">${escapeHtml(item.status.replace("_", " "))}</span></div>
+              ${item.rejectionReason ? `<div class="notice">Reason: ${escapeHtml(item.rejectionReason)}</div>` : ""}
+              ${item.status === "IN_REVIEW" ? '<label>Reason if rejecting<input class="payout-reason" maxlength="300" /></label><div class="form-row"><button type="button" class="primary payout-action" data-decision="APPROVED">Approve</button><button type="button" class="danger payout-action" data-decision="REJECTED">Reject</button></div>' : ""}
+            </div>`).join("") : '<div class="empty">No payment methods submitted yet.</div>';
+        }
+
+        function renderNotifications() {
+          const unread = state.notificationCount;
+          $("notification-count").textContent = unread ? `(${unread})` : "";
+          $("notifications-content").innerHTML = state.notifications.length ? state.notifications.map((item) => `
+            <button type="button" class="secondary notification-item" data-id="${escapeHtml(item.id)}" style="display:block;width:100%;text-align:left;margin-bottom:8px">
+              <strong>${escapeHtml(item.title)}${item.isRead ? "" : " • New"}</strong>
+              <div>${escapeHtml(item.body)}</div><div class="help">${escapeHtml(new Date(item.createdAt).toLocaleString())}</div>
+            </button>`).join("") : '<div class="empty">No notifications.</div>';
+        }
+
+        async function refreshPayoutActivity() {
+          const [reviews, notifications, unread] = await Promise.all([
+            api("/payout-methods/reviews"),
+            api("/notifications?limit=50"),
+            api("/notifications/unread-count"),
+          ]);
+          const reviewsChanged = JSON.stringify(state.payoutReviews) !== JSON.stringify(reviews);
+          state.payoutReviews = reviews;
+          state.notifications = notifications;
+          state.notificationCount = unread.count;
+          if (reviewsChanged) renderPayoutReviews();
+          renderNotifications();
+        }
+
+        $("payout-reviews").addEventListener("click", async (event) => {
+          const button = event.target.closest(".payout-action");
+          if (!button) return;
+          const card = button.closest(".payout-review");
+          const item = state.payoutReviews.find((row) => row.id === card.dataset.id);
+          if (!item) return showMessage("This payment method changed. Refresh and try again.");
+          const decision = button.dataset.decision;
+          const reason = card.querySelector(".payout-reason").value.trim();
+          if (decision === "REJECTED" && reason.length < 3) return showMessage("Enter a reason of at least 3 characters.");
+          if (decision === "APPROVED" && !window.confirm("Have you manually checked the account holder and UPI details? This does not enable Razorpay payouts.")) return;
+          button.disabled = true;
+          try {
+            await api(`/payout-methods/reviews/${encodeURIComponent(item.id)}`, { method: "PATCH", body: JSON.stringify({ decision, revision: item.revision, ...(decision === "REJECTED" ? { reason } : {}) }) });
+            await refreshPayoutActivity();
+            showMessage("Payment method reviewed.", true);
+          } catch (error) {
+            showMessage(error.message);
+          } finally {
+            button.disabled = false;
+          }
+        });
+
+        $("notifications-content").addEventListener("click", async (event) => {
+          const button = event.target.closest(".notification-item");
+          if (!button) return;
+          const item = state.notifications.find((row) => row.id === button.dataset.id);
+          if (!item) return;
+          try {
+            if (!item.isRead) await api(`/notifications/${encodeURIComponent(item.id)}/read`, { method: "PATCH" });
+            if (item.href === "/admin/payment-methods") document.querySelector('[data-section="payments"]').click();
+            await refreshPayoutActivity();
+          } catch (error) { showMessage(error.message); }
+        });
+
+        setInterval(() => {
+          if (!state.token) return;
+          refreshPayoutActivity().catch((error) => showMessage(error.message));
+        }, 30_000);
 
         function renderMetrics() {
           if (!state.overview) return;
@@ -438,16 +525,22 @@
 
         async function loadDashboard() {
           showMessage("");
-          const [overview, settings, report, qrCodes, barbers] = await Promise.all([
+          const [overview, settings, report, qrCodes, barbers, payoutReviews, notifications, unread] = await Promise.all([
             api("/admin/overview"),
             api("/admin/settings"),
             api(`/admin/bookings-report?from=${dateAgo(7)}&to=${dateKey(new Date())}`),
             api("/admin/qr-codes"),
             api("/admin/barbers"),
+            api("/payout-methods/reviews"),
+            api("/notifications?limit=50"),
+            api("/notifications/unread-count"),
           ]);
           state.overview = overview;
           state.barbers = barbers;
           state.qrCodes = qrCodes;
+          state.payoutReviews = payoutReviews;
+          state.notifications = notifications;
+          state.notificationCount = unread.count;
           setSettings(settings);
           $("report-from").value = report.from;
           $("report-to").value = report.to;
@@ -455,6 +548,8 @@
           renderMetrics();
           renderReport();
           renderQrCodes();
+          renderPayoutReviews();
+          renderNotifications();
         }
 
         $("run-report").addEventListener("click", () => loadReport($("report-from").value, $("report-to").value).catch((error) => showMessage(error.message)));

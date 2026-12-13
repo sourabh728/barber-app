@@ -23,6 +23,7 @@ import {
   createMyShopAppointment,
   fetchMyShopAppointments,
   getAppointmentErrorMessage,
+  MIN_BOOKING_PRICE_INR,
   updateMyShopAppointment,
   type AppointmentStatus,
   type AppointmentTab,
@@ -286,6 +287,10 @@ export default function BarberAppointmentsScreen() {
     }
     if (!priceRaw || Number.isNaN(Number(priceRaw))) {
       setFormError("Enter a valid price in ₹.");
+      return;
+    }
+    if (Math.round(Number(priceRaw)) < MIN_BOOKING_PRICE_INR) {
+      setFormError(`Booking total must be at least ₹${MIN_BOOKING_PRICE_INR}.`);
       return;
     }
     if (!TIME_RE.test(startTime) || !TIME_RE.test(endTime)) {

@@ -32,6 +32,7 @@ import {
 } from "@/services/customer-bookings-api";
 import { PaymentBreakdownView } from "@/components/payment-breakdown-view";
 import { computePaymentBreakdown } from "@/services/payment-breakdown";
+import { MIN_BOOKING_PRICE_INR } from "@/services/shop-appointments-api";
 import {
     fetchPublicSettings,
     formatPaymentLabel,
@@ -432,6 +433,10 @@ export default function ShopBookAppointmentScreen() {
       showAppAlert("Select services", "Choose at least one service to continue.");
       return;
     }
+    if (totalAmount < MIN_BOOKING_PRICE_INR) {
+      showAppAlert("Minimum booking", `Booking total must be at least ₹${MIN_BOOKING_PRICE_INR}.`);
+      return;
+    }
     setStep(1);
   };
 
@@ -468,6 +473,11 @@ export default function ShopBookAppointmentScreen() {
       !endTime
     ) {
       showAppAlert("Incomplete booking", "Please complete all steps first.");
+      return;
+    }
+
+    if (totalAmount < MIN_BOOKING_PRICE_INR) {
+      showAppAlert("Minimum booking", `Booking total must be at least ₹${MIN_BOOKING_PRICE_INR}.`);
       return;
     }
 

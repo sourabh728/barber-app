@@ -80,10 +80,31 @@ release signing setup.
 
 ## Android UPI checkout
 
+New bookings, including walk-ins, require a total of at least ₹50. Bookings
+below ₹100 are paid in full online when online payment is enabled; bookings
+of ₹100 or more require a 50% advance.
+
 The Android Razorpay checkout displays UPI only and hides the UPI Collect flow.
 Razorpay handles the UPI app selection and redirect. Test the checkout with
 supported UPI apps on a real device and confirm UPI is enabled for the Razorpay
 account. Checkout display configuration is not server-side payment enforcement.
+
+The completion-tracking migration records completion times for future payout
+eligibility and marks already-completed bookings for manual review. It does not
+enable payouts or create Razorpay linked accounts.
+
+Shop owners can submit a UPI ID and account-holder name under Profile > Payment
+method. Administrators review submissions in the Payments section of the web
+dashboard or the Android admin payment reviews screen. Changing the details
+requires another review; rejected submissions include the admin's reason.
+The backend sends a one-time reminder to each barber without payment details and
+in-app notifications for submissions and reviews. Push delivery requires an
+available device token and notification permission.
+Barbers must update their app to see and use the new payment method option.
+
+An approval records an internal admin decision only: it does not verify the UPI
+ID, create a Razorpay linked account, or enable automatic payouts. Apply the
+backend Prisma migrations before deploying the updated backend and app.
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 

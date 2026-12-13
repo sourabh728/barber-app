@@ -288,6 +288,14 @@ export default function Profile() {
             <MenuItem
               colors={colors}
               styles={styles}
+              icon={<Ionicons name="wallet-outline" size={22} color="#0F766E" />}
+              title="Payment method"
+              onPress={() => router.push("/barber/payment-method")}
+            />
+
+            <MenuItem
+              colors={colors}
+              styles={styles}
               icon={<Ionicons name="cut" size={22} color="#EA580C" />}
               title="Appointments"
               onPress={() => {

@@ -1,0 +1,147 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { PGlite } = require('@electric-sql/pglite');
+const { PGLiteSocketServer } = require('@electric-sql/pglite-socket');
+const { PrismaService } = require('../src/prisma/prisma.service');
+const { PayoutMethodsService } = require('../src/payout-methods/payout-methods.service');
+const { PayoutMethodsController } = require('../src/payout-methods/payout-methods.controller');
+const { NotificationsService } = require('../src/notifications/notifications.service');
+const { JwtAuthGuard } = require('../src/auth/guards/jwt-auth.guard');
+const { RolesGuard } = require('../src/auth/guards/roles.guard');
+const { ValidationPipe } = require('@nestjs/common');
+const { Test } = require('@nestjs/testing');
+
+async function main() {
+  const db = new PGlite();
+  const server = new PGLiteSocketServer({ db, port: 0, host: '127.0.0.1', maxConnections: 10 });
+  let prisma;
+  try {
+    await db.exec(`
+      CREATE TYPE "UserRole" AS ENUM ('CUSTOMER', 'BARBER', 'ADMIN');
+      CREATE TABLE "User" (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, role "UserRole" NOT NULL);
+      CREATE TABLE "Shop" (id TEXT PRIMARY KEY, name TEXT NOT NULL, "ownerId" TEXT NOT NULL);
+      CREATE TABLE "Notification" (
+        id TEXT PRIMARY KEY, "userId" TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+        href TEXT, "appointmentId" TEXT, "readAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO "User" VALUES
+        ('owner-1','Barber One','one@example.test','BARBER'),
+        ('owner-2','Barber Two','two@example.test','BARBER'),
+        ('admin-1','Admin','admin@example.test','ADMIN');
+      INSERT INTO "Shop" VALUES ('shop-1','Shop One','owner-1');
+    `);
+    await db.exec(readFileSync(join(
+      process.cwd(), 'prisma', 'migrations',
+      '20261214010000_barber_payout_method_review', 'migration.sql',
+    ), 'utf8'));
+    await server.start();
+    process.env.DATABASE_URL = `postgresql://test:test@${server.getServerConn()}/test`;
+    prisma = new PrismaService();
+    const pushes = [];
+    const notifications = { sendPushToUser: async (id, payload) => { pushes.push({ id, payload }); } };
+    const service = new PayoutMethodsService(prisma, notifications);
+
+    await service.remindMissing();
+    await service.remindMissing();
+    const reminders = await db.query(`SELECT "userId", href FROM "Notification" WHERE title = 'Complete your payment method'`);
+    assert.deepEqual(reminders.rows.map((row) => row.userId).sort(), ['owner-1', 'owner-2']);
+    assert.ok(reminders.rows.every((row) => row.href === '/profile'));
+
+    const first = await service.submit('owner-1', { accountName: 'Barber One', upiId: 'barber@upi' });
+    assert.equal(first.status, 'IN_REVIEW');
+    assert.equal(first.revision, 1);
+    const reviews = await service.listReviews();
+    assert.equal(reviews.length, 1);
+    const id = reviews[0].id;
+    const second = await service.submit('owner-1', { accountName: 'Barber One', upiId: 'newbarber@upi' });
+    assert.equal(second.revision, 2);
+    await assert.rejects(() => service.review('admin-1', id, { decision: 'APPROVED', revision: 1 }), /changed or was already reviewed/);
+    assert.equal((await service.getMine('owner-1')).status, 'IN_REVIEW');
+    await service.review('admin-1', id, { decision: 'APPROVED', revision: 2 });
+    assert.equal((await service.getMine('owner-1')).status, 'APPROVED');
+    await assert.rejects(() => service.review('admin-1', id, { decision: 'APPROVED', revision: 2 }), /changed or was already reviewed/);
+
+    const changed = await service.submit('owner-1', { accountName: 'Barber One', upiId: 'updated@upi' });
+    assert.equal(changed.status, 'IN_REVIEW');
+    assert.equal(changed.revision, 3);
+    await assert.rejects(() => service.review('admin-1', id, { decision: 'REJECTED', revision: 3 }), /reason/);
+    await service.review('admin-1', id, { decision: 'REJECTED', revision: 3, reason: 'Name does not match' });
+    const rejected = await service.getMine('owner-1');
+    assert.equal(rejected.status, 'REJECTED');
+    assert.equal(rejected.rejectionReason, 'Name does not match');
+
+    const messages = await db.query(`SELECT "userId", title, body FROM "Notification"`);
+    assert.equal(messages.rows.length, 12);
+    assert.equal(messages.rows.filter((row) => row.userId === 'admin-1').length, 5);
+    assert(messages.rows.some((row) => row.userId === 'owner-1' && row.title === 'Payment method rejected'));
+    assert(messages.rows.every((row) => !row.body.includes('@')));
+    assert(pushes.some((push) => push.id === 'admin-1'));
+
+    await db.exec(`
+      CREATE FUNCTION fail_admin_notice() RETURNS TRIGGER AS $$
+      BEGIN
+        IF NEW."userId" = 'admin-1' THEN RAISE EXCEPTION 'notification failure'; END IF;
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql;
+      CREATE TRIGGER fail_admin_notice BEFORE INSERT ON "Notification"
+      FOR EACH ROW EXECUTE FUNCTION fail_admin_notice();
+    `);
+    await assert.rejects(() => service.submit('owner-1', { accountName: 'Barber One', upiId: 'again@upi' }));
+    const afterFailure = await service.getMine('owner-1');
+    assert.equal(afterFailure.status, 'REJECTED');
+    assert.equal(afterFailure.revision, 3);
+    assert.equal(afterFailure.upiId, 'updated@upi');
+    const afterMessages = await db.query(`SELECT COUNT(*) AS count FROM "Notification"`);
+    assert.equal(Number(afterMessages.rows[0].count), 12);
+
+    await db.exec(`DROP TRIGGER fail_admin_notice ON "Notification"; DROP FUNCTION fail_admin_notice()`);
+    const moduleRef = await Test.createTestingModule({
+      controllers: [PayoutMethodsController],
+      providers: [
+        PayoutMethodsService,
+        RolesGuard,
+        { provide: PrismaService, useValue: prisma },
+        { provide: NotificationsService, useValue: notifications },
+      ],
+    }).overrideGuard(JwtAuthGuard).useValue({
+      canActivate(context) {
+        const request = context.switchToHttp().getRequest();
+        request.user = { userId: request.headers['x-test-user'], role: request.headers['x-test-role'] };
+        return true;
+      },
+    }).compile();
+    const app = moduleRef.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    try {
+      await app.listen(0, '127.0.0.1');
+      const base = await app.getUrl();
+      const request = (path, role, user, method = 'GET', body) => fetch(`${base}${path}`, {
+        method,
+        headers: { 'x-test-role': role, 'x-test-user': user, 'content-type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      assert.equal((await request('/payout-methods/reviews', 'BARBER', 'owner-1')).status, 403);
+      assert.equal((await request('/payout-methods/me', 'CUSTOMER', 'owner-1')).status, 403);
+      assert.equal((await request('/payout-methods/me', 'ADMIN', 'admin-1', 'PUT', { accountName: 'Admin', upiId: 'admin@upi' })).status, 403);
+      assert.equal((await request('/payout-methods/me', 'BARBER', 'owner-1', 'PUT', { accountName: 'Barber One', upiId: 'invalid' })).status, 400);
+      const submitted = await request('/payout-methods/me', 'BARBER', 'owner-1', 'PUT', { accountName: 'Barber One', upiId: 'final@upi' });
+      assert.equal(submitted.status, 200);
+      assert.equal((await submitted.json()).revision, 4);
+      assert.equal((await request(`/payout-methods/reviews/${id}`, 'ADMIN', 'admin-1', 'PATCH', { decision: 'APPROVED', revision: 3 })).status, 409);
+      assert.equal((await request(`/payout-methods/reviews/${id}`, 'ADMIN', 'admin-1', 'PATCH', { decision: 'APPROVED', revision: 4 })).status, 200);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    if (prisma) await prisma.$disconnect();
+    await server.stop();
+    await db.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

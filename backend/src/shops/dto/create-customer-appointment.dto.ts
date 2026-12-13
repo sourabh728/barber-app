@@ -12,6 +12,8 @@ import {
   Min,
 } from 'class-validator';
 
+import { MIN_BOOKING_PRICE_INR } from './create-appointment.dto';
+
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Customer self-service booking request. Always created as PENDING. */
@@ -34,7 +36,7 @@ export class CreateCustomerAppointmentDto {
 
   @Type(() => Number)
   @IsInt()
-  @Min(0)
+  @Min(MIN_BOOKING_PRICE_INR, { message: 'Booking total must be at least ₹50' })
   priceInr!: number;
 
   /** ISO date string (YYYY-MM-DD). */

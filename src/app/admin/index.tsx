@@ -385,6 +385,13 @@ export default function AdminDashboardScreen() {
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.iconBtn}
+          onPress={() => router.push("/notifications")}
+          accessibilityLabel="Notifications"
+        >
+          <Ionicons name="notifications-outline" size={20} color="#0F172A" />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.iconBtn}
           onPress={() => router.push("/admin/qr-codes")}
           accessibilityLabel="Shop QR codes"
         >
@@ -833,6 +840,12 @@ export default function AdminDashboardScreen() {
 
         {tab === "payments" && settings ? (
           <>
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={() => router.push("/admin/payment-methods")}
+            >
+              <Text style={styles.primaryBtnText}>Review barber payment methods</Text>
+            </TouchableOpacity>
             <Text style={styles.sectionTitle}>
               Payment mode for all bookings
             </Text>

@@ -75,7 +75,7 @@ function SessionRedirects() {
     return <Redirect href="/auth" />;
   }
 
-  if (session && isAdmin && !pathname.startsWith("/admin")) {
+  if (session && isAdmin && !pathname.startsWith("/admin") && pathname !== "/notifications") {
     return <Redirect href="/admin" />;
   }
 
@@ -124,6 +124,10 @@ function RootNavigator() {
           <Stack.Screen name="admin" />
         </Stack.Protected>
 
+        <Stack.Protected guard={!!session}>
+          <Stack.Screen name="notifications" />
+        </Stack.Protected>
+
         <Stack.Protected guard={!!session && !isAdmin}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="edit-profile" />
@@ -133,7 +137,6 @@ function RootNavigator() {
           <Stack.Screen name="favorite-shops" />
           <Stack.Screen name="history/index" />
           <Stack.Screen name="history/[id]" />
-          <Stack.Screen name="notifications" />
           <Stack.Screen name="scan-shop-qr" />
           <Stack.Screen name="service-start-qr" />
           <Stack.Screen name="shop/[id]/index" />

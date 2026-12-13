@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
     createMyShopAppointment,
     getAppointmentErrorMessage,
+    MIN_BOOKING_PRICE_INR,
 } from "@/services/shop-appointments-api";
 import {
     fetchMyShopServices,
@@ -158,6 +159,10 @@ export function WalkInBookingDialog({
     }
     if (selectedServices.length === 0) {
       setError("Select at least one service.");
+      return;
+    }
+    if (totalPrice < MIN_BOOKING_PRICE_INR) {
+      setError(`Booking total must be at least ₹${MIN_BOOKING_PRICE_INR}.`);
       return;
     }
     const phone = customerPhone.trim();

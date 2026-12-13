@@ -11,12 +11,12 @@ import {
 } from "@/services/push-notifications";
 
 /**
- * Registers Expo push for signed-in barbers and customers and routes
+ * Registers Expo push for signed-in users and routes
  * notification taps to the screen named in the notification.
  */
 export function BarberPushRegistration() {
   const { session, user } = useSession();
-  const canReceivePush = user?.role === "BARBER" || user?.role === "CUSTOMER";
+  const canReceivePush = user?.role === "BARBER" || user?.role === "CUSTOMER" || user?.role === "ADMIN";
 
   useEffect(() => {
     configureNotificationHandler();

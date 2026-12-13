@@ -1,6 +1,8 @@
 import { api } from "./api";
 import { isAxiosError } from "axios";
 
+export const MIN_BOOKING_PRICE_INR = 50;
+
 export type AppointmentStatus =
   | "PENDING"
   | "CONFIRMED"
