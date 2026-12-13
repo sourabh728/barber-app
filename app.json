@@ -4,7 +4,7 @@
     "slug": "barber-app1",
     "version": "1.0.4",
     "orientation": "portrait",
-    "icon": "./assets/images/logo-glow.png",
+    "icon": "./assets/images/trimshim-logo.png",
     "scheme": [
       "barberapp",
       "com.barberapp1.app"
@@ -20,23 +20,21 @@
       "url": "https://u.expo.dev/216152d9-e2d1-46ce-9697-3b49f7de3dca"
     },
     "ios": {
-      "bundleIdentifier": "com.barberapp1.app",
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.barberapp1.app"
     },
     "android": {
       "package": "com.barberapp1.app",
       "versionCode": 9,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#F1F2F6",
+        "foregroundImage": "./assets/images/trimshim-adaptive-icon.png",
+        "monochromeImage": "./assets/images/trimshim-monochrome-icon.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/trimshim-logo.png"
     },
     "plugins": [
       "expo-router",
@@ -44,7 +42,7 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/images/trimshim-logo.png",
           "imageWidth": 76
         }
       ],
@@ -53,7 +51,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/android-icon-monochrome.png",
+          "icon": "./assets/images/trimshim-monochrome-icon.png",
           "color": "#0B5A47",
           "defaultChannel": "booking-requests",
           "sounds": [
