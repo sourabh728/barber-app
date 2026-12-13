@@ -15,14 +15,14 @@ export function openAppointmentCheckout(
     order_id: order.orderId,
     prefill: order.prefill,
     theme: { color: "#0B5A47" },
-    // UPI (PhonePe, Google Pay and other installed apps) first, then the other methods.
     config: {
       display: {
         blocks: {
           upi: { name: "Pay using UPI", instruments: [{ method: "upi" }] },
         },
+        hide: [{ method: "upi", flows: ["collect"] }],
         sequence: ["block.upi"],
-        preferences: { show_default_blocks: true },
+        preferences: { show_default_blocks: false },
       },
     },
   });

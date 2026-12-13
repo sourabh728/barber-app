@@ -78,6 +78,13 @@ changing the app version, also synchronize its `versionName`, `versionCode`, and
 `expo_runtime_version`, or regenerate the native project while preserving its
 release signing setup.
 
+## Android UPI checkout
+
+The Android Razorpay checkout displays UPI only and hides the UPI Collect flow.
+Razorpay handles the UPI app selection and redirect. Test the checkout with
+supported UPI apps on a real device and confirm UPI is enabled for the Razorpay
+account. Checkout display configuration is not server-side payment enforcement.
+
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
 ## Get a fresh project

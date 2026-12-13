@@ -20,6 +20,7 @@ declare module "react-native-razorpay" {
           string,
           { name: string; instruments: { method: string }[] }
         >;
+        hide?: { method: string; flows: string[] }[];
         sequence: string[];
         preferences: { show_default_blocks: boolean };
       };
