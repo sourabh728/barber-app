@@ -70,6 +70,19 @@ function serializeCustomerAppointment(appointment: CustomerAppointmentRecord) {
     proposedStartTime: appointment.proposedStartTime,
     proposedEndTime: appointment.proposedEndTime,
     cancelReason: appointment.cancelReason ?? null,
+    approvalRemainingMs:
+      appointment.status === AppointmentStatus.PENDING &&
+      appointment.customerId !== null &&
+      !appointment.isWalkIn &&
+      !appointment.proposedStartTime
+        ? Math.max(
+            0,
+            Math.min(
+              60_000,
+              60_000 - (Date.now() - appointment.createdAt.getTime()),
+            ),
+          )
+        : null,
     actualStartAt: appointment.actualStartAt?.toISOString() ?? null,
     createdAt: appointment.createdAt,
     updatedAt: appointment.updatedAt,

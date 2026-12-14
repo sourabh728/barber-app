@@ -340,7 +340,7 @@ model Appointment {
   arrival            AppointmentArrival?
   verificationAudits VerificationAuditLog[]
 
-  createdAt     DateTime          @default(now())
+  createdAt     DateTime          @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
   updatedAt     DateTime          @updatedAt
 
   @@index([shopId, date])

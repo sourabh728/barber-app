@@ -5,7 +5,7 @@ import {
     useLocalSearchParams,
     useRouter,
 } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Image,
@@ -29,6 +29,7 @@ import {
     getCustomerBookingErrorMessage,
     type CustomerBooking,
     type CustomerBookingLimit,
+    type CreateCustomerBookingPayload,
 } from "@/services/customer-bookings-api";
 import { PaymentBreakdownView } from "@/components/payment-breakdown-view";
 import { computePaymentBreakdown } from "@/services/payment-breakdown";
@@ -212,6 +213,9 @@ export default function ShopBookAppointmentScreen() {
   const [confirming, setConfirming] = useState(false);
   const [successVisible, setSuccessVisible] = useState(false);
   const [createdBookingId, setCreatedBookingId] = useState<string | null>(null);
+  const [approvalRemainingMs, setApprovalRemainingMs] = useState<number | null>(null);
+  const lastRequest = useRef<{ shopId: string; payload: CreateCustomerBookingPayload } | null>(null);
+  const resending = useRef(false);
   const [occupiedSlots, setOccupiedSlots] = useState<OccupiedSlotInterval[]>(
     [],
   );
@@ -483,7 +487,7 @@ export default function ShopBookAppointmentScreen() {
 
     setConfirming(true);
     try {
-      const created = await createCustomerBooking(shop.id, {
+      const payload: CreateCustomerBookingPayload = {
         serviceName: selectedServices.map((service) => service.name).join(" + "),
         serviceIds: selectedServices.map((service) => service.id),
         staffId: prefersAnyStaff ? null : selectedStaffId,
@@ -492,11 +496,14 @@ export default function ShopBookAppointmentScreen() {
         startTime: selectedStartTime,
         endTime,
         ...(onBehalfOfName ? { onBehalfOfName } : {}),
-      });
+      };
+      const created = await createCustomerBooking(shop.id, payload);
 
+      lastRequest.current = { shopId: shop.id, payload };
       setBehalfDialogVisible(false);
       setBehalfConflict(null);
       setCreatedBookingId(created.id);
+      setApprovalRemainingMs(created.approvalRemainingMs ?? null);
       setSuccessVisible(true);
       void loadBookingLimit();
     } catch (err) {
@@ -1163,36 +1170,41 @@ export default function ShopBookAppointmentScreen() {
         }}
       />
 
-      <BookingSuccessDialog
+      {successVisible && createdBookingId ? <BookingSuccessDialog
+        key={createdBookingId}
         visible={successVisible}
         shopName={shop.name}
         bookingId={createdBookingId}
-        autoCloseAfterMs={45_000}
+        approvalRemainingMs={approvalRemainingMs}
+        resendBusy={confirming}
         onViewRequest={closeSuccessAndViewRequest}
-        onResendRequest={() => {
-          setSuccessVisible(false);
-          if (
-            shop &&
-            selectedServices.length > 0 &&
-            selectedStaffId &&
-            selectedDate &&
-            selectedStartTime &&
-            endTime
-          ) {
-            void submitBooking();
-          } else {
-            router.replace("/(tabs)");
+        onResendRequest={async () => {
+          if (resending.current || !lastRequest.current) return;
+          resending.current = true;
+          setConfirming(true);
+          try {
+            const { shopId: requestShopId, payload } = lastRequest.current;
+            const created = await createCustomerBooking(requestShopId, payload);
+            setCreatedBookingId(created.id);
+            setApprovalRemainingMs(created.approvalRemainingMs ?? null);
+            void loadBookingLimit();
+          } catch (error) {
+            setSuccessVisible(false);
+            router.replace("/history");
+            showAppAlert(
+              "Could not confirm the new request",
+              `${getCustomerBookingErrorMessage(error)} Check your booking history before trying again.`,
+            );
+          } finally {
+            resending.current = false;
+            setConfirming(false);
           }
-        }}
-        onBrowseOtherBarbers={() => {
-          setSuccessVisible(false);
-          router.replace("/(tabs)");
         }}
         onBackHome={() => {
           setSuccessVisible(false);
           router.replace("/(tabs)");
         }}
-      />
+      /> : null}
     </View>
   );
 }

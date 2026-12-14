@@ -11,6 +11,7 @@ import {
     StaffStatus,
     UserRole,
 } from '../../generated/prisma/enums';
+import { Prisma } from '../../generated/prisma/client';
 
 import {
     uniqueLocationNames,
@@ -30,6 +31,7 @@ import {
     roundPoints,
 } from '../verification/scoring';
 import { VerificationService } from '../verification/verification.service';
+import { APPROVAL_EXPIRED_REASON } from './approval-expiry.service';
 import {
   catalogMatchesServiceSelection,
   DEFAULT_SHOP_SERVICES,
@@ -2200,7 +2202,48 @@ export class ShopService {
       ...serializeAppointment(appointment),
       shopName: appointment.shop.name,
       customerId: customer.id,
+      approvalRemainingMs: Math.max(
+        0,
+        Math.min(
+          60_000,
+          60_000 - (Date.now() - appointment.createdAt.getTime()),
+        ),
+      ),
     };
+  }
+
+  private async updateAppointmentIfCurrent(
+    existing: { id: string; status: AppointmentStatus; updatedAt: Date },
+    data: Prisma.AppointmentUpdateInput,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        { status: AppointmentStatus; updatedAt: Date; cancelReason: string | null }[]
+      >`SELECT "status", "updatedAt", "cancelReason"
+        FROM "Appointment" WHERE id = ${existing.id} FOR UPDATE`;
+      const row = rows[0];
+      const deadline = await tx.$queryRaw<{ expired: boolean }[]>`
+        SELECT ("status" = 'PENDING' AND "customerId" IS NOT NULL AND "isWalkIn" = false
+           AND "proposedStartTime" IS NULL AND "createdAt" <=
+             (clock_timestamp() AT TIME ZONE 'UTC') - interval '60 seconds') AS expired
+        FROM "Appointment" WHERE id = ${existing.id}`;
+      if (
+        !row ||
+        row.status !== existing.status ||
+        row.updatedAt.getTime() !== existing.updatedAt.getTime() ||
+        deadline[0]?.expired ||
+        row.cancelReason === APPROVAL_EXPIRED_REASON
+      ) {
+        throw new ConflictException(
+          'This request has expired or changed. Refresh the booking before taking action.',
+        );
+      }
+      return tx.appointment.update({
+        where: { id: existing.id },
+        data,
+        include: { staff: { select: { id: true, name: true } } },
+      });
+    });
   }
 
   async updateMyAppointment(
@@ -2265,15 +2308,14 @@ export class ShopService {
         excludeAppointmentId: existing.id,
       });
 
-      const proposed = await this.prisma.appointment.update({
-        where: { id: existing.id },
-        data: {
+      const proposed = await this.updateAppointmentIfCurrent(
+        existing,
+        {
           proposedDate,
           proposedStartTime: dto.startTime,
           proposedEndTime: dto.endTime,
         },
-        include: { staff: { select: { id: true, name: true } } },
-      });
+      );
 
       await this.notificationsService.create({
         userId: existing.customerId,
@@ -2347,9 +2389,9 @@ export class ShopService {
       excludeAppointmentId: existing.id,
     });
 
-    const appointment = await this.prisma.appointment.update({
-      where: { id: existing.id },
-      data: {
+    const appointment = await this.updateAppointmentIfCurrent(
+      existing,
+      {
         ...(dto.customerName !== undefined
           ? { customerName: dto.customerName.trim() }
           : {}),
@@ -2374,10 +2416,7 @@ export class ShopService {
             }
           : {}),
       },
-      include: {
-        staff: { select: { id: true, name: true } },
-      },
-    });
+    );
 
     if (existing.customerId) {
       const changes: string[] = [];

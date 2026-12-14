@@ -66,6 +66,19 @@ The existing payment settings determine the advance amount. A paid booking
 cancelled later is not refunded automatically; the shop/admin must process the
 refund in Razorpay.
 
+## Booking approval deadline
+
+Customer requests expire 60 seconds after creation if the barber has not
+accepted, declined or suggested a new time. The backend cancels each expired
+request independently, including older pending requests after deployment.
+Deploy the backend and apply migrations before releasing the updated app.
+Approval expiry requires a running backend; after an outage the sweep resumes
+when the backend restarts, while late barber actions remain blocked.
+Before applying the approval deadline migration, verify existing appointment
+creation timestamps were stored in UTC and that the migration's PostgreSQL
+session uses UTC. The migration refuses a non-UTC session and makes new
+appointment creation timestamps UTC regardless of session timezone.
+
 ## Razorpay Route linked accounts and transfers
 
 Apply the Prisma migrations before deploying. Set

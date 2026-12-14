@@ -25,6 +25,7 @@ export type CustomerBooking = {
   proposedDate?: string | null;
   proposedStartTime?: string | null;
   cancelReason?: string | null;
+  approvalRemainingMs?: number | null;
   proposedEndTime?: string | null;
   /** ISO timestamp when customer checked in via shop QR */
   arrivedAt?: string | null;

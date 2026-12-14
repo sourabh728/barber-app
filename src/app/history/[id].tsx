@@ -36,7 +36,7 @@ import {
     verifyAppointmentPayment,
     type CustomerBooking,
 } from "@/services/customer-bookings-api";
-import type { PaymentBreakdown } from "@/services/payment-breakdown";
+import { formatPaise, type PaymentBreakdown } from "@/services/payment-breakdown";
 import {
     fetchPublicSettings,
     formatPaymentLabel,
@@ -52,6 +52,7 @@ import {
     type ServiceStartQrResponse,
 } from "@/services/verification-api";
 import { showAppAlert } from "@/utils/app-alert";
+import { approvalSecondsRemaining } from "@/utils/approval-countdown";
 import QRCode from "react-native-qrcode-svg";
 
 
@@ -207,6 +208,8 @@ export default function BookingRequestDetailScreen() {
   const [pollError, setPollError] = useState("");
   const [paymentBreakdown, setPaymentBreakdown] =
     useState<PaymentBreakdown | null>(null);
+  const [approvalDeadline, setApprovalDeadline] = useState<number | null>(null);
+  const [approvalNow, setApprovalNow] = useState(Date.now);
 
   const paymentPending =
     booking?.paymentStatus !== "PAID" &&
@@ -240,6 +243,13 @@ export default function BookingRequestDetailScreen() {
     if (data.paymentStatus === "PAID") {
       setConfirmationNeededId(null);
       setPaymentRefreshError("");
+    }
+    if (typeof data.approvalRemainingMs === "number") {
+      const now = Date.now();
+      setApprovalNow(now);
+      setApprovalDeadline(now + data.approvalRemainingMs);
+    } else {
+      setApprovalDeadline(null);
     }
     setPollError("");
   }, []);
@@ -284,6 +294,13 @@ export default function BookingRequestDetailScreen() {
     try {
       const data = await fetchMyBooking(bookingId);
       setBooking(data);
+      if (typeof data.approvalRemainingMs === "number") {
+        const now = Date.now();
+        setApprovalNow(now);
+        setApprovalDeadline(now + data.approvalRemainingMs);
+      } else {
+        setApprovalDeadline(null);
+      }
       setIsLoading(false);
       try {
         const [v, pay] = await Promise.all([
@@ -320,6 +337,12 @@ export default function BookingRequestDetailScreen() {
     onBookingUpdate,
     onPollingError,
   );
+
+  useEffect(() => {
+    if (approvalDeadline === null) return;
+    const timer = setInterval(() => setApprovalNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [approvalDeadline]);
 
   useForegroundPolling(
     Boolean(bookingId && paymentPending && !paying),
@@ -436,6 +459,7 @@ export default function BookingRequestDetailScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
+        style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
@@ -498,9 +522,7 @@ export default function BookingRequestDetailScreen() {
                   paymentSettings={paymentSettings}
                   canPayOnline={needsOnlinePayment}
                   paymentBreakdown={needsOnlinePayment ? paymentBreakdown : null}
-                  paymentBusy={paying}
                   paymentPending={paymentPending}
-                  onPayOnline={() => void payOnline()}
                   onViewHistory={() => router.replace("/history")}
                   onPrimaryAction={() => {
                     if (verification?.arrivedAt) {
@@ -544,6 +566,13 @@ export default function BookingRequestDetailScreen() {
                     </Text>
                   </View>
                   <Text style={styles.bannerTitle}>{meta.bannerTitle}</Text>
+                  {booking.status === "PENDING" && approvalDeadline !== null ? (
+                    <Text style={styles.bannerBody}>
+                      {approvalSecondsRemaining(approvalDeadline, approvalNow) > 0
+                        ? `${approvalSecondsRemaining(approvalDeadline, approvalNow)} seconds remaining for barber approval`
+                        : "Checking request status..."}
+                    </Text>
+                  ) : null}
                   {meta.bannerBody ? (
                     <Text style={styles.bannerBody}>{meta.bannerBody}</Text>
                   ) : null}
@@ -763,6 +792,27 @@ export default function BookingRequestDetailScreen() {
         </LinearGradient>
       </ScrollView>
 
+      {!isLoading && !errorMessage && needsOnlinePayment ? (
+        <View style={styles.paymentDock}>
+          <TouchableOpacity
+            style={[styles.paymentDockButton, paying ? styles.buttonDisabled : null]}
+            onPress={() => void payOnline()}
+            disabled={paying}
+            accessibilityRole="button"
+            accessibilityLabel="Pay booking advance with Razorpay"
+            accessibilityState={{ disabled: paying, busy: paying }}
+          >
+            <Text style={styles.paymentDockButtonText}>
+              {paying
+                ? "Opening payment options..."
+                : paymentBreakdown
+                  ? `Pay ${formatPaise(paymentBreakdown.payablePaise)} now`
+                  : "Pay advance now"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       <CancelBookingDialog
         visible={cancelDialogVisible}
         shopName={booking?.shopName}
@@ -823,6 +873,34 @@ function createStyles(colors: AppColors) {
   container: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+
+  scroll: {
+    flex: 1,
+  },
+
+  paymentDock: {
+    backgroundColor: colors.backgroundCard,
+    borderTopColor: colors.border,
+    borderTopWidth: 1,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+
+  paymentDockButton: {
+    backgroundColor: "#BFDBFE",
+    borderRadius: 999,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    alignItems: "center",
+  },
+
+  paymentDockButtonText: {
+    color: "#0F172A",
+    fontSize: 14,
+    fontWeight: "800",
+    letterSpacing: 0.3,
+    textTransform: "uppercase",
   },
 
   scrollContent: {

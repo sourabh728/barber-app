@@ -15,37 +15,51 @@ import {
     getCustomerBookingErrorMessage,
     type CustomerBooking,
 } from "@/services/customer-bookings-api";
+import { approvalSecondsRemaining } from "@/utils/approval-countdown";
 
 type BookingSuccessDialogProps = {
   visible: boolean;
   shopName?: string;
   bookingId: string | null;
-  autoCloseAfterMs?: number;
+  approvalRemainingMs: number | null;
+  resendBusy: boolean;
   onViewRequest: () => void;
-  onResendRequest?: () => void;
-  onBrowseOtherBarbers?: () => void;
-  onBackHome?: () => void;
+  onResendRequest: () => void;
+  onBackHome: () => void;
 };
 
 export function BookingSuccessDialog({
   visible,
   shopName,
   bookingId,
-  autoCloseAfterMs,
+  approvalRemainingMs,
+  resendBusy,
   onViewRequest,
   onResendRequest,
-  onBrowseOtherBarbers,
   onBackHome,
 }: BookingSuccessDialogProps) {
   const insets = useSafeAreaInsets();
   const [timedOut, setTimedOut] = useState(false);
   const [pollError, setPollError] = useState("");
+  const [deadline, setDeadline] = useState<number | null>(() =>
+    approvalRemainingMs === null ? null : Date.now() + approvalRemainingMs,
+  );
+  const [now, setNow] = useState(Date.now);
 
   const onUpdate = useCallback(
     (booking: CustomerBooking) => {
       setPollError("");
+      if (booking.status === "CANCELLED" &&
+          booking.cancelReason === "Barber did not respond within 60 seconds") {
+        setTimedOut(true);
+        return;
+      }
       if (booking.status !== "PENDING" || booking.proposedStartTime) {
         onViewRequest();
+        return;
+      }
+      if (typeof booking.approvalRemainingMs === "number") {
+        setDeadline(Date.now() + booking.approvalRemainingMs);
       }
     },
     [onViewRequest],
@@ -60,31 +74,21 @@ export function BookingSuccessDialog({
   useBookingStatusPolling(bookingId, visible, onUpdate, onError);
 
   useEffect(() => {
-    if (!visible) {
-      setTimedOut(false);
-      return;
-    }
+    if (!visible || timedOut) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [visible, timedOut]);
 
-    if (!autoCloseAfterMs || autoCloseAfterMs <= 0) {
-      setTimedOut(false);
-      return;
-    }
-
-    const timeoutId = setTimeout(() => {
-      setTimedOut(true);
-    }, autoCloseAfterMs);
-
-    return () => clearTimeout(timeoutId);
-  }, [autoCloseAfterMs, visible]);
+  const seconds = deadline === null ? null : approvalSecondsRemaining(deadline, now);
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onViewRequest}
+      onRequestClose={() => { if (!resendBusy) onViewRequest(); }}
     >
-      <Pressable style={styles.backdrop} onPress={onViewRequest}>
+      <Pressable style={styles.backdrop} onPress={resendBusy ? undefined : onViewRequest}>
         <Pressable
           style={[
             timedOut ? styles.timeoutCard : styles.card,
@@ -103,11 +107,8 @@ export function BookingSuccessDialog({
               </Text>
 
               <Text style={styles.timeoutBody}>
-                It seems your request could not be attended to at this time, as
-                the barber is busy with another allotted 45-second or has not
-                responded within the allotted 45 seconds. We kindly suggest you
-                try booking with a different available time slot or barber or
-                exploring haircut quickly. Thank you for your patience.
+                The barber did not respond within 60 seconds. This request was
+                cancelled. You can try the same booking again or go home.
               </Text>
 
               <View style={styles.timeoutPill}>
@@ -117,29 +118,20 @@ export function BookingSuccessDialog({
 
               <TouchableOpacity
                 style={styles.timeoutPrimaryButton}
-                onPress={onResendRequest ?? onViewRequest}
+                onPress={onResendRequest}
+                disabled={resendBusy}
                 accessibilityRole="button"
                 accessibilityLabel="Re-send request to this barber"
               >
                 <Text style={styles.timeoutPrimaryText}>
-                  RE-SEND REQUEST TO THIS BARBER
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.timeoutSecondaryButton}
-                onPress={onBrowseOtherBarbers ?? onViewRequest}
-                accessibilityRole="button"
-                accessibilityLabel="Browse other barbers"
-              >
-                <Text style={styles.timeoutSecondaryText}>
-                  BROWSE OTHER BARBERS
+                  {resendBusy ? "SENDING..." : "RE-SEND THE SAME REQUEST"}
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.timeoutHomeButton}
-                onPress={onBackHome ?? onViewRequest}
+                onPress={onBackHome}
+                disabled={resendBusy}
                 accessibilityRole="button"
                 accessibilityLabel="Back to home"
               >
@@ -165,6 +157,13 @@ export function BookingSuccessDialog({
                 <View style={styles.statusDot} />
                 <Text style={styles.statusText}>Pending approval</Text>
               </View>
+              <Text style={styles.countdown} accessibilityLiveRegion="polite">
+                {seconds === null
+                  ? "Checking approval deadline..."
+                  : seconds > 0
+                    ? `${seconds} seconds remaining`
+                    : "Checking request status..."}
+              </Text>
 
               {pollError ? (
                 <Text style={styles.errorText} accessibilityLiveRegion="polite">
@@ -383,6 +382,13 @@ const styles = StyleSheet.create({
     color: "#92400E",
     fontWeight: "700",
     fontSize: 12,
+  },
+  countdown: {
+    color: "#92400E",
+    fontSize: 16,
+    fontWeight: "800",
+    marginBottom: 14,
+    textAlign: "center",
   },
   errorText: {
     color: "#B91C1C",

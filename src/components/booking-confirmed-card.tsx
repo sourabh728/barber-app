@@ -10,7 +10,7 @@ import {
 import { useSession } from "@/context/session-provider";
 import { PaymentBreakdownView } from "@/components/payment-breakdown-view";
 import type { CustomerBooking } from "@/services/customer-bookings-api";
-import { formatPaise, type PaymentBreakdown } from "@/services/payment-breakdown";
+import type { PaymentBreakdown } from "@/services/payment-breakdown";
 import {
     formatPaymentLabel,
     type PublicAppSettings,
@@ -21,9 +21,7 @@ type BookingConfirmedCardProps = {
   paymentSettings: PublicAppSettings | null;
   canPayOnline: boolean;
   paymentBreakdown?: PaymentBreakdown | null;
-  paymentBusy: boolean;
   paymentPending?: boolean;
-  onPayOnline: () => void;
   onViewHistory: () => void;
   onPrimaryAction: () => void;
   primaryLabel?: string;
@@ -84,9 +82,7 @@ export function BookingConfirmedCard({
   paymentSettings,
   canPayOnline,
   paymentBreakdown = null,
-  paymentBusy,
   paymentPending = false,
-  onPayOnline,
   onViewHistory,
   onPrimaryAction,
   primaryLabel = "Scan shop QR",
@@ -181,27 +177,8 @@ export function BookingConfirmedCard({
           {paymentBreakdown ? (
             <PaymentBreakdownView breakdown={paymentBreakdown} tone="dark" />
           ) : null}
-          <TouchableOpacity
-            style={[
-              styles.pillButton,
-              paymentBusy ? styles.buttonDisabled : null,
-            ]}
-            onPress={onPayOnline}
-            disabled={paymentBusy}
-            accessibilityRole="button"
-            accessibilityLabel="Pay booking advance with Razorpay"
-          >
-            <Text style={styles.pillButtonText}>
-              {paymentBusy
-                ? "Opening payment options..."
-                : paymentBreakdown
-                  ? `Pay ${formatPaise(paymentBreakdown.payablePaise)} now`
-                  : "Pay advance now"}
-            </Text>
-          </TouchableOpacity>
           <Text style={styles.payHint}>
-            Choose UPI (PhonePe, Google Pay and other apps), cards or
-            netbanking on the next screen.
+            Choose a UPI app such as PhonePe or Google Pay on the next screen.
           </Text>
         </>
       ) : null}
@@ -320,9 +297,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.3,
     textTransform: "uppercase",
-  },
-  buttonDisabled: {
-    opacity: 0.6,
   },
   payHint: {
     color: "#94A3B8",
