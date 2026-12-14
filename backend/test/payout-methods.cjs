@@ -28,6 +28,7 @@ async function main() {
       INSERT INTO "User" VALUES
         ('owner-1','Barber One','one@example.test','BARBER'),
         ('owner-2','Barber Two','two@example.test','BARBER'),
+        ('owner-3','Barber Three','three@example.test','BARBER'),
         ('admin-1','Admin','admin@example.test','ADMIN');
       INSERT INTO "Shop" VALUES ('shop-1','Shop One','owner-1');
     `);
@@ -35,6 +36,12 @@ async function main() {
       process.cwd(), 'prisma', 'migrations',
       '20261214010000_barber_payout_method_review', 'migration.sql',
     ), 'utf8'));
+    await db.exec(readFileSync(join(
+      process.cwd(), 'prisma', 'migrations',
+      '20261214100000_route_account_onboarding', 'migration.sql',
+    ), 'utf8'));
+    await db.exec(`INSERT INTO "RouteAccount" (id, "ownerId", "encryptedDetails", "idempotencyKey", "updatedAt")
+      VALUES ('route-3','owner-3','encrypted','key-3',CURRENT_TIMESTAMP)`);
     await server.start();
     process.env.DATABASE_URL = `postgresql://test:test@${server.getServerConn()}/test`;
     prisma = new PrismaService();

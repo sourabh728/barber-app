@@ -1743,19 +1743,24 @@ export class ShopService {
    */
   async getMySetupProgress(ownerId: string) {
     const shop = await this.findOwnerShop(ownerId);
-    const [staffCount, serviceCount, holidayCount, payoutMethod] = await Promise.all([
-      this.prisma.shopStaff.count({
-        where: { shopId: shop.id, status: StaffStatus.ACTIVE },
-      }),
-      this.prisma.shopService.count({
-        where: { shopId: shop.id, active: true },
-      }),
-      this.prisma.shopHoliday.count({ where: { shopId: shop.id } }),
-      this.prisma.barberPayoutMethod.findUnique({
-        where: { ownerId },
-        select: { status: true },
-      }),
-    ]);
+    const [staffCount, serviceCount, holidayCount, payoutMethod, routeAccount] =
+      await Promise.all([
+        this.prisma.shopStaff.count({
+          where: { shopId: shop.id, status: StaffStatus.ACTIVE },
+        }),
+        this.prisma.shopService.count({
+          where: { shopId: shop.id, active: true },
+        }),
+        this.prisma.shopHoliday.count({ where: { shopId: shop.id } }),
+        this.prisma.barberPayoutMethod.findUnique({
+          where: { ownerId },
+          select: { status: true },
+        }),
+        this.prisma.routeAccount.findUnique({
+          where: { ownerId },
+          select: { state: true },
+        }),
+      ]);
 
     const basicsComplete = Boolean(
       shop.name?.trim() &&
@@ -1811,7 +1816,9 @@ export class ShopService {
         key: 'payout',
         label: 'Payment method',
         hint: 'Add UPI details and complete admin review',
-        complete: payoutMethod?.status === 'APPROVED',
+        complete:
+          payoutMethod?.status === 'APPROVED' ||
+          routeAccount?.state === 'ACTIVE',
         weight: 20,
         href: '/barber/payment-method',
       },

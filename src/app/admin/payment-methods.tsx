@@ -19,10 +19,16 @@ import {
   reviewPayoutMethod,
   type PayoutReview,
 } from "@/services/payout-methods-api";
+import {
+  fetchRouteAccounts,
+  routeAccountAction,
+  type RouteAccount,
+} from "@/services/route-accounts-api";
 
 export default function AdminPaymentMethodsScreen() {
   const router = useRouter();
   const [rows, setRows] = useState<PayoutReview[]>([]);
+  const [routeRows, setRouteRows] = useState<RouteAccount[]>([]);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -32,7 +38,9 @@ export default function AdminPaymentMethodsScreen() {
     setLoading(true);
     setError("");
     try {
-      setRows(await fetchPayoutReviews());
+      const [reviews, routeReviews] = await Promise.all([fetchPayoutReviews(), fetchRouteAccounts()]);
+      setRows(reviews);
+      setRouteRows(routeReviews);
     } catch (err) {
       setError(getPayoutMethodError(err));
     } finally {
@@ -72,6 +80,34 @@ export default function AdminPaymentMethodsScreen() {
     );
   };
 
+  const routeAction = async (item: RouteAccount, action: "create" | "confirm-name" | "reject" | "refresh") => {
+    const reason = reasons[item.id]?.trim();
+    if (action === "reject" && (!reason || reason.length < 3)) {
+      setError("Enter a reason of at least 3 characters before rejecting.");
+      return;
+    }
+    setBusy(item.id);
+    setError("");
+    try {
+      await routeAccountAction(item, action, reason);
+      await load();
+    } catch (err) {
+      setError(getPayoutMethodError(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const confirmRouteAction = (item: RouteAccount, action: "create" | "confirm-name") => {
+    showAppAlert(
+      action === "create" ? "Create linked account?" : "Confirm holder name?",
+      action === "create"
+        ? "Create this linked account with Razorpay using the submitted details?"
+        : "Confirm that you checked the bank-returned VPA holder name in Razorpay and documented that it matches the beneficiary.",
+      [{ text: "Cancel", style: "cancel" }, { text: "Confirm", onPress: () => void routeAction(item, action) }],
+    );
+  };
+
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView
@@ -83,8 +119,41 @@ export default function AdminPaymentMethodsScreen() {
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
         <Text style={styles.title}>Payment method reviews</Text>
-        <Text style={styles.help}>Manually check the UPI account holder before approval. Approval does not link Razorpay or enable payouts.</Text>
+        <Text style={styles.help}>Create linked accounts after review, then verify the bank-returned VPA holder name. Automatic payouts are not yet enabled.</Text>
         {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+        <Text style={styles.name}>Razorpay linked accounts</Text>
+        {!loading && routeRows.length === 0 ? <Text style={styles.help}>No linked account submissions yet.</Text> : null}
+        {routeRows.map((item) => (
+          <View key={item.id} style={styles.card}>
+            <Text style={styles.name}>{item.owner?.name}</Text>
+            <Text style={styles.detail}>Legal name: {item.details.legalBusinessName}</Text>
+            <Text style={styles.detail}>Business type: {item.details.businessType}</Text>
+            <Text style={styles.detail}>Email: {item.details.email} · Phone: {item.details.phone}</Text>
+            <Text style={styles.detail}>UPI holder: {item.details.beneficiaryName} · {item.details.upiId}</Text>
+            <Text style={styles.detail}>PAN: {item.details.pan || "Not supplied"} · GSTIN: {item.details.gst || "Not supplied"} · CIN: {item.details.cin || "Not supplied"}</Text>
+            <Text style={styles.detail}>Status: {item.state.replaceAll("_", " ")} · Account: {item.razorpayAccountId || "Not created"}</Text>
+            <Text style={styles.detail}>Activation: {item.activationStatus || "Unknown"} · Verification: {item.verificationStatus || "Unknown"}</Text>
+            {item.rejectionReason ? <Text style={styles.error}>Reason: {item.rejectionReason}</Text> : null}
+            {item.state === "IN_REVIEW" ? (
+              <TextInput style={styles.input} value={reasons[item.id] ?? ""} onChangeText={(value) => setReasons((current) => ({ ...current, [item.id]: value }))} maxLength={300} placeholder="Reason if rejecting" />
+            ) : null}
+            <View style={styles.actions}>
+              {["IN_REVIEW", "RETRY_CREATION", "CREATING"].includes(item.state) ? (
+                <TouchableOpacity style={styles.approve} disabled={busy !== null} onPress={() => confirmRouteAction(item, "create")}><Text style={styles.approveText}>Create linked account</Text></TouchableOpacity>
+              ) : null}
+              {item.state === "NAME_MATCH_REQUIRED" ? (
+                <>
+                  <TouchableOpacity style={styles.approve} disabled={busy !== null} onPress={() => void routeAction(item, "refresh")}><Text style={styles.approveText}>Refresh status</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.approve} disabled={busy !== null} onPress={() => confirmRouteAction(item, "confirm-name")}><Text style={styles.approveText}>Confirm name match</Text></TouchableOpacity>
+                </>
+              ) : null}
+              {item.state === "IN_REVIEW" ? (
+                <TouchableOpacity style={styles.reject} disabled={busy !== null} onPress={() => void routeAction(item, "reject")}><Text style={styles.rejectText}>Reject</Text></TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+        ))}
+        <Text style={styles.name}>Earlier payment method reviews</Text>
         {loading && rows.length === 0 ? <ActivityIndicator color="#0B5A47" /> : null}
         {!loading && rows.length === 0 ? <Text style={styles.help}>No payment methods submitted yet.</Text> : null}
         {rows.map((item) => (

@@ -164,6 +164,39 @@
               <button class="primary" type="submit">Save payment settings</button>
             </form>
             <div class="panel">
+              <h2>Admin Razorpay linked account</h2>
+              <p class="help">Submit the admin beneficiary details, create the account, then verify the VPA holder name in Razorpay. Payout transfers are not enabled by this form.</p>
+              <form id="route-admin-form">
+                <div class="field-grid">
+                  <label>Legal business name<input id="route-legal-name" minlength="4" maxlength="200" required /></label>
+                  <label>Business type<select id="route-business"><option value="individual">Individual</option><option value="proprietorship">Proprietorship</option><option value="partnership">Partnership</option><option value="llp">LLP</option><option value="private_limited">Private limited</option><option value="public_limited">Public limited</option><option value="trust">Trust</option><option value="society">Society</option><option value="ngo">NGO</option><option value="other">Other</option><option value="not_yet_registered">Not yet registered</option><option value="educational_institutes">Educational institute</option></select></label>
+                  <label>Business email<input id="route-email" type="email" required /></label>
+                  <label>Business phone<input id="route-phone" required /></label>
+                  <label>UPI account holder name<input id="route-beneficiary" required /></label>
+                  <label>UPI ID<input id="route-upi" required /></label>
+                  <label>Business PAN (if applicable)<input id="route-pan" maxlength="10" /></label>
+                  <label>GSTIN (if applicable)<input id="route-gst" maxlength="15" /></label>
+                  <label>CIN (if applicable)<input id="route-cin" maxlength="21" /></label>
+                </div>
+                <p class="help">Review the <a href="https://razorpay.com/terms/" target="_blank" rel="noopener noreferrer">Razorpay website terms</a>; obtain the applicable Route service terms from Razorpay, as they may differ.</p>
+                <label><input id="route-terms" type="checkbox" required /> I have read and accept the applicable Razorpay Route service terms and authorize submission.</label>
+                <button class="primary" type="submit">Submit admin account</button>
+              </form>
+              <div id="route-admin-status"></div>
+            </div>
+            <div class="panel">
+              <h2>Razorpay linked-account reviews</h2>
+              <p class="help">Create the account after reviewing the submission. Confirm name matching only after checking the bank-returned holder name in Razorpay.</p>
+              <div id="route-reviews" class="loading">Loading linked accounts…</div>
+            </div>
+            <div class="panel">
+              <h2>Route transfers</h2>
+              <p class="help">The scheduled run includes completed bookings through 6 pm IST and requires at least ₹500 per barber. The manual run includes completed bookings now and bypasses that minimum. Transfers needing review must be reconciled in Razorpay; do not retry an uncertain transfer.</p>
+              <button id="run-route-transfers" type="button" class="primary">Run manual settlement</button>
+              <button id="refresh-route-transfers" type="button" class="secondary">Refresh transfers</button>
+              <div id="route-transfers" class="loading">Loading transfers…</div>
+            </div>
+            <div class="panel">
               <h2>Barber payment method reviews</h2>
               <p class="help">Manually check the account holder and UPI details before approving. Approval does not link Razorpay or enable payouts.</p>
               <div id="payout-reviews" class="loading">Loading reviews…</div>
@@ -197,7 +230,7 @@
       (() => {
         const tokenKey = "trimshim-admin-token";
         const $ = (id) => document.getElementById(id);
-        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), report: null, payoutReviews: [], notifications: [], notificationCount: 0 };
+        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), report: null, payoutReviews: [], routeReviews: [], adminRoute: null, routeLoaded: false, notifications: [], notificationCount: 0 };
         const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
         const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
         const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -231,6 +264,13 @@
         function signOut() {
           state.token = null;
           sessionStorage.removeItem(tokenKey);
+          state.routeReviews = [];
+          state.adminRoute = null;
+          state.routeLoaded = false;
+          $("route-admin-form").reset();
+          $("route-admin-status").innerHTML = "";
+          $("route-reviews").innerHTML = "";
+          $("route-transfers").innerHTML = "";
           showLogin();
         }
 
@@ -310,6 +350,148 @@
             </div>`).join("") : '<div class="empty">No payment methods submitted yet.</div>';
         }
 
+        function routeCard(item, title) {
+          const d = item.details;
+          const action = ["IN_REVIEW", "RETRY_CREATION", "CREATING"].includes(item.state)
+            ? '<button type="button" class="primary route-action" data-action="create">Create linked account</button>'
+            : item.state === "NAME_MATCH_REQUIRED"
+              ? '<button type="button" class="secondary route-action" data-action="refresh">Refresh status</button><button type="button" class="primary route-action" data-action="confirm-name">Confirm holder name match</button>'
+              : "";
+          const rejection = item.state === "IN_REVIEW" && item.owner
+            ? '<label>Reason if rejecting<input class="route-reason" maxlength="300" /></label><button type="button" class="danger route-action" data-action="reject">Reject</button>'
+            : "";
+          return `<div class="route-card card" data-id="${escapeHtml(item.id)}" style="margin-top:12px">
+            <strong>${escapeHtml(title)}</strong>
+            <div>Legal name: ${escapeHtml(d.legalBusinessName)} · ${escapeHtml(d.businessType)}</div>
+            <div>Email: ${escapeHtml(d.email)} · Phone: ${escapeHtml(d.phone)}</div>
+            <div>UPI holder: ${escapeHtml(d.beneficiaryName)} · UPI ID: ${escapeHtml(d.upiId)}</div>
+            <div>PAN: ${escapeHtml(d.pan || "Not supplied")} · GSTIN: ${escapeHtml(d.gst || "Not supplied")} · CIN: ${escapeHtml(d.cin || "Not supplied")}</div>
+            <div>Status: ${escapeHtml(item.state)} · Razorpay account: ${escapeHtml(item.razorpayAccountId || "Not created")}</div>
+            <div>Activation: ${escapeHtml(item.activationStatus || "Unknown")} · VPA verification: ${escapeHtml(item.verificationStatus || "Unknown")}</div>
+            ${item.rejectionReason ? `<div class="notice">Reason: ${escapeHtml(item.rejectionReason)}</div>` : ""}
+            <div class="form-row">${action}${rejection}</div>
+          </div>`;
+        }
+
+        async function loadRouteActivity(loadAdminForm = false) {
+          const currentToken = state.token;
+          const [reviews, admin] = await Promise.all([api("/route-accounts/reviews"), api("/route-accounts/me")]);
+          if (!currentToken || state.token !== currentToken) return;
+          const reviewsChanged = !state.routeLoaded || JSON.stringify(state.routeReviews) !== JSON.stringify(reviews);
+          const adminChanged = !state.routeLoaded || JSON.stringify(state.adminRoute) !== JSON.stringify(admin);
+          state.routeReviews = reviews;
+          state.adminRoute = admin;
+          state.routeLoaded = true;
+          if (reviewsChanged) {
+            $("route-reviews").innerHTML = reviews.length
+              ? reviews.map((item) => routeCard(item, `${item.owner.name} · ${item.owner.shops.map((shop) => shop.name).join(", ") || "No shop"}`)).join("")
+              : '<div class="empty">No linked accounts submitted yet.</div>';
+          }
+          if (adminChanged) $("route-admin-status").innerHTML = admin ? routeCard(admin, "Admin account") : '<p class="help">No admin linked account submitted.</p>';
+          if (loadAdminForm && !admin) $("route-admin-form").reset();
+          if (loadAdminForm && admin) {
+            const d = admin.details;
+            $("route-legal-name").value = d.legalBusinessName;
+            $("route-business").value = d.businessType;
+            $("route-email").value = d.email;
+            $("route-phone").value = d.phone;
+            $("route-beneficiary").value = d.beneficiaryName;
+            $("route-upi").value = d.upiId;
+            $("route-pan").value = d.pan || "";
+            $("route-gst").value = d.gst || "";
+            $("route-cin").value = d.cin || "";
+            $("route-terms").checked = d.tncAccepted;
+          }
+          const locked = admin && !["IN_REVIEW", "REJECTED"].includes(admin.state);
+          $("route-admin-form").querySelectorAll("input,select,button").forEach((input) => { input.disabled = !!locked; });
+        }
+
+        $("route-admin-form").addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const value = (id) => $(id).value.trim();
+          const details = {
+            legalBusinessName: value("route-legal-name"), businessType: value("route-business"),
+            email: value("route-email"), phone: value("route-phone"),
+            beneficiaryName: value("route-beneficiary"), upiId: value("route-upi"),
+            ...(value("route-pan") ? { pan: value("route-pan") } : {}),
+            ...(value("route-gst") ? { gst: value("route-gst") } : {}),
+            ...(value("route-cin") ? { cin: value("route-cin") } : {}),
+            tncAccepted: $("route-terms").checked,
+          };
+          try {
+            await api("/route-accounts/me", { method: "PUT", body: JSON.stringify(details) });
+            await loadRouteActivity(true);
+            showMessage("Admin linked account details submitted.", true);
+          } catch (error) { showMessage(error.message); }
+        });
+
+        async function handleRouteAction(event) {
+          const button = event.target.closest(".route-action");
+          if (!button) return;
+          const card = button.closest(".route-card");
+          const item = [...state.routeReviews, state.adminRoute].find((row) => row && row.id === card.dataset.id);
+          if (!item) return showMessage("This submission changed. Refresh and try again.");
+          const action = button.dataset.action;
+          const reason = card.querySelector(".route-reason")?.value.trim();
+          if (action === "reject" && (!reason || reason.length < 3)) return showMessage("Enter a reason of at least 3 characters.");
+          if (action === "confirm-name" && !window.confirm("Have you checked the bank-returned VPA holder name in Razorpay and documented that it matches the beneficiary?")) return;
+          if (action === "create" && !window.confirm("Create this linked account with Razorpay using the submitted details?")) return;
+          button.disabled = true;
+          try {
+            await api(`/route-accounts/${encodeURIComponent(item.id)}/${action}`, {
+              method: "POST",
+              body: JSON.stringify({ revision: item.revision, ...(action === "reject" ? { reason } : {}), ...(action === "confirm-name" ? { nameMatched: true } : {}) }),
+            });
+            await loadRouteActivity();
+            showMessage("Linked account updated.", true);
+          } catch (error) {
+            try { await loadRouteActivity(); }
+            catch (refreshError) { return showMessage(`${error.message} Refresh failed: ${refreshError.message}`); }
+            showMessage(error.message);
+          }
+          finally { button.disabled = false; }
+        }
+        $("route-reviews").addEventListener("click", handleRouteAction);
+        $("route-admin-status").addEventListener("click", handleRouteAction);
+
+        async function loadRouteTransfers() {
+          const currentToken = state.token;
+          const transfers = await api("/route-transfers");
+          if (!currentToken || state.token !== currentToken) return;
+          $("route-transfers").innerHTML = transfers.length ? transfers.map((item) => `
+            <div class="card" style="margin-top:12px">
+              <strong>${escapeHtml(item.kind)} · ${money(item.amountPaise / 100)} · ${escapeHtml(item.status)}</strong>
+              <div>Batch: ${escapeHtml(item.id)} · Razorpay transfer: ${escapeHtml(item.razorpayTransferId || "Not confirmed")}</div>
+              <div>Recipient account: ${escapeHtml(item.recipientAccountId || "Not available")}</div>
+              ${item.failure ? `<div class="notice">${escapeHtml(item.failure)}</div>` : ""}
+              ${item.status === "HELD_UNAVAILABLE" ? `<button type="button" class="secondary route-retry-unavailable" data-id="${escapeHtml(item.id)}">Retry after account activation</button>` : ""}
+              <details><summary>${item.items.length} booking(s)</summary>${item.items.map((row) => `<div>Booking ${escapeHtml(row.appointmentId)} · Payment ${escapeHtml(row.paymentId)} · ${money(row.amountPaise / 100)}</div>`).join("")}</details>
+            </div>`).join("") : '<div class="empty">No Route transfers yet.</div>';
+        }
+        $("refresh-route-transfers").addEventListener("click", () => loadRouteTransfers().catch((error) => showMessage(error.message)));
+        $("route-transfers").addEventListener("click", async (event) => {
+          const button = event.target.closest(".route-retry-unavailable");
+          if (!button || !window.confirm("Retry this held transfer now that the linked account is active?")) return;
+          button.disabled = true;
+          try {
+            const result = await api(`/route-transfers/${encodeURIComponent(button.dataset.id)}/retry-unavailable`, { method: "POST" });
+            await loadRouteTransfers();
+            showMessage(`Transfer status: ${result.status}.`, result.status !== "MANUAL_REVIEW");
+          } catch (error) { showMessage(error.message); }
+          finally { button.disabled = false; }
+        });
+        $("run-route-transfers").addEventListener("click", async () => {
+          if (!window.confirm("Run transfers for eligible completed bookings now? The ₹500 barber minimum will not apply.")) return;
+          const button = $("run-route-transfers");
+          button.disabled = true;
+          try {
+            const result = await api("/route-transfers/run", { method: "POST" });
+            await loadRouteTransfers();
+            showMessage(`Run complete: ${result.created} initiated, ${result.held} held for review, ${result.belowMinimum} below the applicable minimum.`, true);
+          } catch (error) { showMessage(error.message); }
+          finally { button.disabled = false; }
+        });
+
         function renderNotifications() {
           const unread = state.notificationCount;
           $("notification-count").textContent = unread ? `(${unread})` : "";
@@ -371,6 +553,7 @@
         setInterval(() => {
           if (!state.token) return;
           refreshPayoutActivity().catch((error) => showMessage(error.message));
+          loadRouteActivity().catch((error) => showMessage(error.message));
         }, 30_000);
 
         function renderMetrics() {
@@ -550,6 +733,8 @@
           renderQrCodes();
           renderPayoutReviews();
           renderNotifications();
+          await loadRouteActivity(true);
+          await loadRouteTransfers();
         }
 
         $("run-report").addEventListener("click", () => loadReport($("report-from").value, $("report-to").value).catch((error) => showMessage(error.message)));

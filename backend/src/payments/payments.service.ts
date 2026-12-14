@@ -13,6 +13,7 @@ import {
   AppointmentPaymentStatus,
   AppointmentStatus,
   PaymentMode,
+  UserRole,
 } from '../../generated/prisma/enums';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -645,6 +646,216 @@ export class PaymentsService {
     }
     if (typeof body !== 'object' || body === null || !('event' in body)) {
       throw new BadRequestException('Invalid webhook payload.');
+    }
+    if (
+      body.event === 'transfer.processed' ||
+      body.event === 'transfer.failed'
+    ) {
+      if (
+        !('payload' in body) ||
+        typeof body.payload !== 'object' ||
+        body.payload === null ||
+        !('transfer' in body.payload) ||
+        typeof body.payload.transfer !== 'object' ||
+        body.payload.transfer === null ||
+        !('entity' in body.payload.transfer) ||
+        typeof body.payload.transfer.entity !== 'object' ||
+        body.payload.transfer.entity === null
+      ) {
+        throw new BadRequestException('Invalid transfer webhook payload.');
+      }
+      const entity = body.payload.transfer.entity;
+      if (
+        !('id' in entity) ||
+        typeof entity.id !== 'string' ||
+        !/^trf_[A-Za-z0-9]+$/.test(entity.id) ||
+        !('recipient' in entity) ||
+        typeof entity.recipient !== 'string' ||
+        !('amount' in entity) ||
+        typeof entity.amount !== 'number' ||
+        !Number.isSafeInteger(entity.amount) ||
+        !('currency' in entity) ||
+        entity.currency !== 'INR'
+      ) {
+        throw new BadRequestException('Invalid transfer webhook details.');
+      }
+      const batchId =
+        'notes' in entity &&
+        typeof entity.notes === 'object' &&
+        entity.notes !== null &&
+        'payout_batch_id' in entity.notes &&
+        typeof entity.notes.payout_batch_id === 'string'
+          ? entity.notes.payout_batch_id
+          : null;
+      const transferId = entity.id;
+      await this.prisma.$transaction(async (tx) => {
+        let transfer = await tx.routeTransfer.findUnique({
+          where: { razorpayTransferId: transferId },
+        });
+        if (!transfer && batchId)
+          transfer = await tx.routeTransfer.findUnique({
+            where: { id: batchId },
+          });
+        if (!transfer) return;
+        if (
+          (transfer.razorpayTransferId &&
+            transfer.razorpayTransferId !== entity.id) ||
+          transfer.recipientAccountId !== entity.recipient ||
+          transfer.amountPaise !== entity.amount
+        ) {
+          throw new ConflictException(
+            'Transfer webhook does not match the recorded payout.',
+          );
+        }
+        if (body.event === 'transfer.failed') {
+          const changed = await tx.routeTransfer.updateMany({
+            where: {
+              id: transfer.id,
+              status: { in: ['DISPATCHING', 'PENDING', 'PROCESSED'] },
+            },
+            data: {
+              status: 'MANUAL_REVIEW',
+              razorpayTransferId: transferId,
+              failure: 'Razorpay reported a failed transfer.',
+            },
+          });
+          if (changed.count) {
+            const admins = await tx.user.findMany({
+              where: { role: UserRole.ADMIN },
+              select: { id: true },
+            });
+            if (admins.length) {
+              await tx.notification.createMany({
+                data: admins.map((admin) => ({
+                  userId: admin.id,
+                  title: 'Route transfer failed',
+                  body: `Transfer ${transfer.id} failed and requires manual review.`,
+                  href: '/admin/payment-methods',
+                })),
+              });
+            } else {
+              this.logger.error(
+                'A Route transfer failed, but no administrator is available to review it.',
+              );
+            }
+          } else if (
+            transfer.status === 'MANUAL_REVIEW' &&
+            !transfer.razorpayTransferId
+          ) {
+            await tx.routeTransfer.update({
+              where: { id: transfer.id },
+              data: { razorpayTransferId: transferId },
+            });
+          }
+        } else {
+          const changed = await tx.routeTransfer.updateMany({
+            where: {
+              id: transfer.id,
+              status: { in: ['DISPATCHING', 'PENDING'] },
+            },
+            data: { status: 'PROCESSED', razorpayTransferId: transferId },
+          });
+          if (
+            !changed.count &&
+            transfer.status === 'MANUAL_REVIEW' &&
+            !transfer.razorpayTransferId
+          ) {
+            await tx.routeTransfer.update({
+              where: { id: transfer.id },
+              data: { razorpayTransferId: transferId },
+            });
+          }
+        }
+      });
+      return;
+    }
+    if (
+      typeof body.event === 'string' &&
+      [
+        'account.activated',
+        'account.under_review',
+        'account.needs_clarification',
+        'account.updated',
+        'product.route.under_review',
+        'product.route.needs_clarification',
+        'product.route.activated',
+      ].includes(body.event)
+    ) {
+      if (
+        !('payload' in body) ||
+        typeof body.payload !== 'object' ||
+        body.payload === null
+      ) {
+        throw new BadRequestException(
+          'Invalid linked account webhook payload.',
+        );
+      }
+      const field = body.event.startsWith('account.')
+        ? 'account'
+        : 'merchant_product';
+      const wrapper: unknown = Reflect.get(body.payload, field);
+      if (
+        typeof wrapper !== 'object' ||
+        wrapper === null ||
+        !('entity' in wrapper) ||
+        typeof wrapper.entity !== 'object' ||
+        wrapper.entity === null
+      ) {
+        throw new BadRequestException(
+          'Invalid linked account webhook payload.',
+        );
+      }
+      const entity = wrapper.entity;
+      const accountId =
+        field === 'account'
+          ? 'id' in entity
+            ? entity.id
+            : null
+          : 'merchant_id' in entity
+            ? entity.merchant_id
+            : null;
+      if (
+        typeof accountId !== 'string' ||
+        !/^acc_[A-Za-z0-9]+$/.test(accountId)
+      ) {
+        throw new BadRequestException('Invalid linked account ID.');
+      }
+      await this.prisma.$transaction(async (tx) => {
+        const changed = await tx.routeAccount.updateMany({
+          where: {
+            razorpayAccountId: accountId,
+            state: { in: ['ACTIVE', 'NAME_MATCH_REQUIRED'] },
+          },
+          data: {
+            state: 'NAME_MATCH_REQUIRED',
+            activationStatus: null,
+            verificationStatus: null,
+            verificationVersion: { increment: 1 },
+            matchedAt: null,
+            matchedById: null,
+          },
+        });
+        if (!changed.count) return;
+        const admins = await tx.user.findMany({
+          where: { role: UserRole.ADMIN },
+          select: { id: true },
+        });
+        if (admins.length) {
+          await tx.notification.createMany({
+            data: admins.map((admin) => ({
+              userId: admin.id,
+              title: 'Linked account requires review',
+              body: 'Razorpay reported a linked account change. Refresh its status and verify the beneficiary name before future transfers.',
+              href: '/admin/payment-methods',
+            })),
+          });
+        } else {
+          this.logger.error(
+            'A linked account changed, but no administrator is available to review it.',
+          );
+        }
+      });
+      return;
     }
     if (body.event !== 'payment.captured') return;
     if (

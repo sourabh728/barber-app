@@ -29,6 +29,73 @@ model User {
   notifications Notification[]
   favoriteShops FavoriteShop[]
   payoutMethod  BarberPayoutMethod?
+  routeAccount  RouteAccount?
+}
+
+model RouteAccount {
+  id                 String   @id @default(uuid())
+  ownerId            String   @unique
+  owner              User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  encryptedDetails   String
+  revision           Int      @default(1)
+  state              String   @default("IN_REVIEW")
+  idempotencyKey     String   @unique
+  creationStartedAt  DateTime?
+  razorpayAccountId  String?  @unique
+  razorpayProductId  String?
+  activationStatus   String?
+  verificationStatus String?
+  verificationVersion Int     @default(0)
+  rejectionReason    String?
+  matchedAt          DateTime?
+  matchedById        String?
+  submittedAt        DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([state, submittedAt])
+}
+
+model RouteTransfer {
+  id                 String   @id @default(uuid())
+  recipientAccountId String
+  recipientOwnerId   String
+  kind               String
+  amountPaise        Int
+  status             String
+  requestedById      String?
+  cutoffAt           DateTime @db.Timestamptz(3)
+  razorpayTransferId String?  @unique
+  failure            String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  items              RouteTransferItem[]
+
+  @@index([status, createdAt])
+  @@index([recipientOwnerId, createdAt])
+}
+
+model RouteTransferItem {
+  id                String @id @default(uuid())
+  transferId        String
+  transfer          RouteTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  appointmentId     String
+  kind              String
+  amountPaise       Int
+  paymentId         String
+  orderId           String
+  capturedPaise     Int
+
+  @@unique([appointmentId, kind])
+  @@index([transferId])
+}
+
+model RoutePayoutRun {
+  cutoffAt  DateTime @id @db.Timestamptz(3)
+  status    String
+  leaseId   String?
+  startedAt DateTime?
+  failure   String?
+  updatedAt DateTime @updatedAt
 }
 
 model BarberPayoutMethod {

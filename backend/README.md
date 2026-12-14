@@ -66,6 +66,61 @@ The existing payment settings determine the advance amount. A paid booking
 cancelled later is not refunded automatically; the shop/admin must process the
 refund in Razorpay.
 
+## Razorpay Route linked accounts and transfers
+
+Apply the Prisma migrations before deploying. Set
+`ROUTE_ONBOARDING_ENCRYPTION_KEY` to a persistent, randomly generated 32-byte
+key encoded as base64. Keep it secret and backed up; losing or changing it
+without migrating the encrypted data makes existing submissions unreadable.
+For example, generate a key locally with
+`node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
+
+Barbers submit their legal business and UPI details under Profile > Payment
+method. In the admin website, review the submission, create its Razorpay
+linked account, and compare the bank-returned holder name in Razorpay against
+the beneficiary records before confirming the match. The admin also submits
+and verifies their own linked account there. Submissions are encrypted at rest.
+Razorpay VPA linked-account creation requires live credentials and Route VPA
+settlements enabled; it cannot be tested with test-mode keys. Confirm all
+applicable Route service terms, business requirements and verification details
+with Razorpay and provide those terms to beneficiaries before they accept.
+
+Automatic and manual Route transfers are disabled unless
+`ROUTE_TRANSFERS_ENABLED=true` and `ROUTE_PAYOUTS_START_AT` is set to an ISO
+timestamp with a timezone (for example `2026-12-15T00:00:00Z`). Set the start
+time to the intended rollout time; bookings completed before it are excluded
+and require manual reconciliation. Configure Direct Transfers with Razorpay
+and maintain enough primary-account balance for transfers and actual fees.
+Only one admin linked account may be active at a time.
+
+At and after 6 pm IST, the always-on backend processes captured, completed
+bookings completed by the most recent 6 pm cutoff. Each shop owner's unpaid
+service advances must total at least ₹500; the admin's platform fees have no
+₹500 threshold. A completed scheduled run is not repeated for the same cutoff;
+an interrupted run may be reclaimed after two hours. A manual run in the admin website bypasses the barber minimum
+but still requires completed bookings. Each recipient gets an aggregated
+direct transfer; the gateway-fee allowance remains in the primary account.
+Admin fee shares below ₹1 per booking are excluded for manual reconciliation.
+Amounts exceeding the ₹1 lakh VPA transfer limit are held for manual review.
+Razorpay may apply additional limits, charges, and settlement schedules.
+
+The transfer ledger reserves each booking share once. A missing linked account
+is held and can be retried from the admin website after activation. Any
+uncertain, failed, or changed transfer is held for manual reconciliation and
+must not be retried without checking Razorpay. A transfer left in
+`DISPATCHING` after an outage is also uncertain; reconcile it in Razorpay,
+not by submitting it again. Payment refunds and transfer reversals remain
+manual; check both the ledger and Razorpay before processing them.
+
+In addition to `payment.captured`, configure the Razorpay webhook to send
+`transfer.processed`, `transfer.failed`,
+`account.activated`, `account.under_review`, `account.needs_clarification`,
+`account.updated`, `product.route.activated`, `product.route.under_review`,
+and `product.route.needs_clarification`. A linked-account change requires an
+admin to refresh the product status and repeat the name check before further
+automatic transfers. Test the complete workflow with Razorpay before enabling
+live transfers.
+
 ## Project setup
 
 ```bash

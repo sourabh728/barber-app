@@ -244,6 +244,7 @@ export class PayoutMethodsService implements OnModuleInit, OnModuleDestroy {
       const owners = await this.prisma.user.findMany({
         where: {
           role: UserRole.BARBER,
+          routeAccount: { is: null },
           OR: [
             { payoutMethod: { is: null } },
             {
