@@ -79,7 +79,8 @@ For example, generate a key locally with
 
 When Route is unavailable, keep `ROUTE_TRANSFERS_ENABLED=false`. The admin
 website lists the recorded paid advances for completed bookings by shop owner;
-it does not send money. Verify the destination, capture/refund status, prior
+it does not send money. The list shows submitted UPI details and review status
+where available; verify the destination before paying. Check capture/refund status, prior
 settlements and any Route-held transfers, pay the barber separately, and record
 the exact batch with a payment reference. New bookings arriving afterward
 remain pending. Recording uses the same per-booking ledger as Route to prevent

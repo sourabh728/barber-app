@@ -221,6 +221,7 @@ export class RouteTransfersService implements OnModuleInit, OnModuleDestroy {
       {
         ownerId: string;
         ownerName: string;
+        shopNames: string[];
         pendingPaise: number;
         bookingCount: number;
         batchPaise: number;
@@ -263,6 +264,7 @@ export class RouteTransfersService implements OnModuleInit, OnModuleDestroy {
       const group = groups.get(ownerId) ?? {
         ownerId,
         ownerName: booking.shop.owner.name,
+        shopNames: [],
         pendingPaise: 0,
         bookingCount: 0,
         batchPaise: 0,
@@ -270,6 +272,9 @@ export class RouteTransfersService implements OnModuleInit, OnModuleDestroy {
       };
       group.pendingPaise += booking.paymentAdvancePaise;
       group.bookingCount++;
+      if (!group.shopNames.includes(booking.shop.name)) {
+        group.shopNames.push(booking.shop.name);
+      }
       if (
         group.bookings.length < 250 &&
         group.batchPaise + booking.paymentAdvancePaise <= 2_147_483_647

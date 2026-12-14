@@ -86,6 +86,7 @@ describe('Route onboarding and scheduling', () => {
       (pendingPaise, index) => ({
         ownerId: `owner${index}`,
         ownerName: `Owner ${index}`,
+        shopNames: [`Shop ${index}`],
         pendingPaise,
         bookingCount: index === 1 || index === 4 ? 2 : 1,
         batchPaise: pendingPaise,
@@ -99,7 +100,22 @@ describe('Route onboarding and scheduling', () => {
         groups,
         history: [],
       },
-      routeReviews: [],
+      routeReviews: [
+        {
+          ownerId: 'owner0',
+          state: 'IN_REVIEW',
+          details: { upiId: 'new@upi', beneficiaryName: 'Owner 0' },
+        },
+      ],
+      routeLoaded: true,
+      payoutReviews: [
+        {
+          ownerId: 'owner0',
+          status: 'REJECTED',
+          upiId: 'old@upi',
+          accountName: 'Owner 0',
+        },
+      ],
     };
     const elements: Record<string, { innerHTML: string }> = {
       'manual-settlements': { innerHTML: '' },
@@ -114,6 +130,24 @@ describe('Route onboarding and scheduling', () => {
       });
     };
     render();
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Shop(s): Shop 0',
+    );
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Route submission: new@upi (Owner 0 · IN_REVIEW)',
+    );
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Payment method: old@upi (Owner 0 · REJECTED)',
+    );
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Not submitted. Obtain and verify UPI details with the barber.',
+    );
+    state.routeReviews.length = 0;
+    state.routeLoaded = false;
+    render();
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Linked-account details unavailable. Obtain and verify UPI details with the barber.',
+    );
     expect(elements['manual-settlements'].innerHTML).toContain(
       'Shop owners awaiting payment</div><div class="metric-value">5',
     );

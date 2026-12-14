@@ -159,6 +159,7 @@ export class PayoutMethodsService implements OnModuleInit, OnModuleDestroy {
       orderBy: [{ status: 'asc' }, { submittedAt: 'desc' }],
       select: {
         id: true,
+        ownerId: true,
         accountName: true,
         upiId: true,
         status: true,

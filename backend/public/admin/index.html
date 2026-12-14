@@ -386,7 +386,17 @@
 
         async function loadRouteActivity(loadAdminForm = false) {
           const currentToken = state.token;
-          const [reviews, admin] = await Promise.all([api("/route-accounts/reviews"), api("/route-accounts/me")]);
+          let reviews, admin;
+          try {
+            [reviews, admin] = await Promise.all([api("/route-accounts/reviews"), api("/route-accounts/me")]);
+          } catch (error) {
+            if (currentToken && state.token === currentToken) {
+              state.routeReviews = [];
+              state.routeLoaded = false;
+              renderManualSettlements();
+            }
+            throw error;
+          }
           if (!currentToken || state.token !== currentToken) return;
           const reviewsChanged = !state.routeLoaded || JSON.stringify(state.routeReviews) !== JSON.stringify(reviews);
           const adminChanged = !state.routeLoaded || JSON.stringify(state.adminRoute) !== JSON.stringify(admin);
@@ -480,10 +490,15 @@
           </div><p class="help">Excludes bookings already reserved for Route and bookings requiring review.</p>`;
           $("manual-settlements").innerHTML = warning + review + summary + (result.groups.length ? result.groups.map((group) => {
             const route = state.routeReviews.find((item) => item.ownerId === group.ownerId);
-            const upi = route ? `${escapeHtml(route.details.upiId)} (${escapeHtml(route.details.beneficiaryName)}; verify with barber)` : "Obtain and verify UPI details with the barber.";
+            const payout = state.payoutReviews.find((item) => item.ownerId === group.ownerId);
+            const methods = [];
+            if (route?.details?.upiId) methods.push(`Route submission: ${escapeHtml(route.details.upiId)} (${escapeHtml(route.details.beneficiaryName)} · ${escapeHtml(route.state)})`);
+            if (payout?.upiId) methods.push(`Payment method: ${escapeHtml(payout.upiId)} (${escapeHtml(payout.accountName)} · ${escapeHtml(payout.status)})`);
+            const upi = methods.length ? `${methods.join("<br>")}${state.routeLoaded ? "" : "<br>Linked-account details are unavailable."}<br>Verify the UPI ID and account holder with the barber before paying; do not use rejected details.` : state.routeLoaded ? "Not submitted. Obtain and verify UPI details with the barber." : "Linked-account details unavailable. Obtain and verify UPI details with the barber.";
             return `<div class="card manual-settlement" style="margin-top:12px" data-owner="${escapeHtml(group.ownerId)}">
               <strong>${escapeHtml(group.ownerName)} · Pending ${money(group.pendingPaise / 100)}</strong>
-              <div>${group.bookingCount} booking(s) · UPI: ${upi}</div>
+              <div>Shop(s): ${escapeHtml(group.shopNames.join(", "))} · ${group.bookingCount} booking(s)</div>
+              <div>UPI: ${upi}</div>
               ${group.bookingCount > group.bookings.length ? `<div class="notice">This batch covers ${group.bookings.length} bookings (${money(group.batchPaise / 100)}). Refresh after recording it to handle the rest.</div>` : ""}
               <details><summary>View ${group.bookings.length} booking(s) in this batch</summary>${group.bookings.map((item) => `<div>${escapeHtml(item.shopName)} · Booking ${escapeHtml(item.id)} · Payment ${escapeHtml(item.paymentId)} · ${money(item.amountPaise / 100)}</div>`).join("")}</details>
               <label>Payment reference or payment method<input class="manual-reference" maxlength="200" placeholder="UPI transaction ID, or cash" /></label>
@@ -580,6 +595,7 @@
           state.notifications = notifications;
           state.notificationCount = unread.count;
           if (reviewsChanged) renderPayoutReviews();
+          if (reviewsChanged) renderManualSettlements();
           renderNotifications();
         }
 

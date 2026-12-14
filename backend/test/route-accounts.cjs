@@ -267,6 +267,8 @@ async function main() {
     await addBooking(17);
     await addBooking(18);
     await addBooking(19);
+    await db.query(`INSERT INTO "Shop" (id, name, "ownerId") VALUES ('shop-2', 'Second Shop', 'barber')`);
+    await db.query(`UPDATE "Appointment" SET "shopId" = 'shop-2' WHERE id = 'booking18'`);
     await db.query(`UPDATE "Appointment" SET "completedAt" = '2018-01-01' WHERE id = 'booking17'`);
     await db.query(`UPDATE "Appointment" SET "completedAt" = CURRENT_TIMESTAMP + INTERVAL '1 day' WHERE id = 'booking19'`);
     const list = await transfers.manualSettlements();
@@ -276,6 +278,7 @@ async function main() {
     const pending = list.groups.find((group) => group.ownerId === 'barber');
     assert.deepEqual(pending.bookings.map((item) => item.id), ['booking17', 'booking18']);
     assert.equal(pending.pendingPaise, 20000);
+    assert.deepEqual(new Set(pending.shopNames), new Set(['Example Shop', 'Second Shop']));
     const settlement = { ownerId: 'barber', bookingIds: ['booking17'], paymentIds: ['pay_17'], amountPaise: 10000, reference: 'upi-ref-17' };
     await assert.rejects(() => transfers.recordManualSettlement(settlement, 'admin'), /Disable Route transfers/);
     config.set('ROUTE_TRANSFERS_ENABLED', 'false');

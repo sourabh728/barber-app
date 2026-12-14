@@ -60,6 +60,7 @@ async function main() {
     assert.equal(first.revision, 1);
     const reviews = await service.listReviews();
     assert.equal(reviews.length, 1);
+    assert.equal(reviews[0].ownerId, 'owner-1');
     const id = reviews[0].id;
     const second = await service.submit('owner-1', { accountName: 'Barber One', upiId: 'newbarber@upi' });
     assert.equal(second.revision, 2);
