@@ -20,7 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import type { AppColors } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
-import { useBookingStatusPolling } from "@/hooks/use-booking-status-polling";
+import { useBookingStatusPolling, useForegroundPolling } from "@/hooks/use-booking-status-polling";
 
 import { BookingConfirmedCard } from "@/components/booking-confirmed-card";
 import { BookingRejectedCard } from "@/components/booking-rejected-card";
@@ -31,6 +31,7 @@ import {
     fetchAppointmentPaymentQuote,
     fetchMyBooking,
     getCustomerBookingErrorMessage,
+    refreshAppointmentPaymentStatus,
     respondToSlotSuggestion,
     verifyAppointmentPayment,
     type CustomerBooking,
@@ -190,6 +191,8 @@ export default function BookingRequestDetailScreen() {
   const [errorMessage, setErrorMessage] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [confirmationNeededId, setConfirmationNeededId] = useState<string | null>(null);
+  const [paymentRefreshError, setPaymentRefreshError] = useState("");
   const [responding, setResponding] = useState(false);
   const [cancelDialogVisible, setCancelDialogVisible] = useState(false);
   const [verification, setVerification] = useState<BookingVerification | null>(
@@ -205,10 +208,14 @@ export default function BookingRequestDetailScreen() {
   const [paymentBreakdown, setPaymentBreakdown] =
     useState<PaymentBreakdown | null>(null);
 
+  const paymentPending =
+    booking?.paymentStatus !== "PAID" &&
+    (Boolean(booking?.paymentAwaitingCapture) || confirmationNeededId === booking?.id);
   const needsOnlinePayment =
     Platform.OS === "android" &&
     booking?.status === "CONFIRMED" &&
     booking.paymentStatus !== "PAID" &&
+    !paymentPending &&
     paymentSettings !== null &&
     paymentSettings.paymentMode !== "PAY_AT_SHOP";
 
@@ -230,12 +237,37 @@ export default function BookingRequestDetailScreen() {
         ? current
         : data,
     );
+    if (data.paymentStatus === "PAID") {
+      setConfirmationNeededId(null);
+      setPaymentRefreshError("");
+    }
     setPollError("");
   }, []);
 
   const onPollingError = useCallback((error: unknown) => {
     setPollError(
       `Could not refresh booking status: ${getCustomerBookingErrorMessage(error)} Retrying automatically.`,
+    );
+  }, []);
+
+  const refreshPayment = useCallback((signal: AbortSignal) => {
+    if (!bookingId) throw new Error("Booking ID is required.");
+    return refreshAppointmentPaymentStatus(bookingId, signal);
+  }, [bookingId]);
+
+  const onPaymentRefresh = useCallback((result: { paymentStatus: "PENDING" | "PAID" }) => {
+    setPaymentRefreshError("");
+    if (result.paymentStatus === "PAID") {
+      setConfirmationNeededId(null);
+      setBooking((current) => current
+        ? { ...current, paymentStatus: "PAID", paymentAwaitingCapture: false }
+        : current);
+    }
+  }, []);
+
+  const onPaymentRefreshError = useCallback((error: unknown) => {
+    setPaymentRefreshError(
+      `Could not confirm payment: ${getCustomerBookingErrorMessage(error)} Do not pay again; contact support if this continues.`,
     );
   }, []);
 
@@ -284,9 +316,16 @@ export default function BookingRequestDetailScreen() {
 
   useBookingStatusPolling(
     bookingId,
-    Boolean(booking && !isLoading && !cancelling && !responding),
+    Boolean(booking && !isLoading && !cancelling && !responding && !paying),
     onBookingUpdate,
     onPollingError,
+  );
+
+  useForegroundPolling(
+    Boolean(bookingId && paymentPending && !paying),
+    refreshPayment,
+    onPaymentRefresh,
+    onPaymentRefreshError,
   );
 
   const runCancel = async () => {
@@ -300,6 +339,8 @@ export default function BookingRequestDetailScreen() {
         showAppAlert(
           "Booking cancelled",
           "The Razorpay advance was paid. The shop/admin will process any refund manually.",
+          undefined,
+          "info",
         );
       }
     } catch (error) {
@@ -312,18 +353,33 @@ export default function BookingRequestDetailScreen() {
   const payOnline = async () => {
     if (!booking || paying) return;
     setPaying(true);
+    let checkoutCompleted = false;
     try {
       const order = await createAppointmentPaymentOrder(booking.id);
       const result = await openAppointmentCheckout(order);
+      checkoutCompleted = true;
+      setConfirmationNeededId(booking.id);
       const verified = await verifyAppointmentPayment(booking.id, result);
+      setConfirmationNeededId(null);
       setBooking((current) =>
-        current ? { ...current, paymentStatus: verified.paymentStatus } : current,
+        current ? { ...current, paymentStatus: verified.paymentStatus, paymentAwaitingCapture: false } : current,
       );
       showAppAlert(
         "Payment successful",
         "Your payment was received and your booking is confirmed.",
+        undefined,
+        "success",
       );
     } catch (error) {
+      if (checkoutCompleted) {
+        showAppAlert(
+          "Payment confirmation pending",
+          "Your payment could not yet be confirmed. Please do not pay again; check this booking or contact support.",
+          undefined,
+          "info",
+        );
+        return;
+      }
       const detail =
         typeof error === "object" &&
         error !== null &&
@@ -361,6 +417,8 @@ export default function BookingRequestDetailScreen() {
           : updated.status === "CANCELLED"
             ? "The booking was cancelled."
             : "Your original booking time is unchanged.",
+        undefined,
+        accept ? "success" : "info",
       );
     } catch (error) {
       showAppAlert("Could not respond", getCustomerBookingErrorMessage(error));
@@ -429,6 +487,11 @@ export default function BookingRequestDetailScreen() {
                   {pollError}
                 </Text>
               ) : null}
+              {paymentRefreshError ? (
+                <Text style={styles.errorText} accessibilityLiveRegion="polite">
+                  {paymentRefreshError}
+                </Text>
+              ) : null}
               {booking.status === "CONFIRMED" ? (
                 <BookingConfirmedCard
                   booking={booking}
@@ -436,6 +499,7 @@ export default function BookingRequestDetailScreen() {
                   canPayOnline={needsOnlinePayment}
                   paymentBreakdown={needsOnlinePayment ? paymentBreakdown : null}
                   paymentBusy={paying}
+                  paymentPending={paymentPending}
                   onPayOnline={() => void payOnline()}
                   onViewHistory={() => router.replace("/history")}
                   onPrimaryAction={() => {
@@ -573,7 +637,11 @@ export default function BookingRequestDetailScreen() {
               <DetailRow
                 icon="cash-outline"
                 label="Payment"
-                value={formatPaymentLabel(paymentSettings, booking.priceInr)}
+                value={booking.paymentStatus === "PAID"
+                  ? "Payment successful"
+                  : paymentPending
+                    ? "Payment confirmation pending — do not pay again"
+                    : formatPaymentLabel(paymentSettings, booking.priceInr)}
                 styles={styles}
                 accentColor={colors.accent}
               />

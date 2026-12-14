@@ -10,6 +10,7 @@ export function nextBookingToPay(
         (booking) =>
           booking.status === "CONFIRMED" &&
           booking.paymentStatus !== "PAID" &&
+          !booking.paymentAwaitingCapture &&
           !alreadyShown.has(booking.id),
       )
       .sort(

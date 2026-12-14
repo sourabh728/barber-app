@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -30,6 +29,7 @@ import {
   type ShopAppointment,
 } from "@/services/shop-appointments-api";
 import { fetchMyShopStaff, type ShopStaff } from "@/services/shop-staff-api";
+import { showAppAlert } from "@/utils/app-alert";
 import {
   phoneValidationError,
   sanitizePhoneInput,
@@ -368,14 +368,14 @@ export default function BarberAppointmentsScreen() {
       (item) => item.status === "ACTIVE" || item.status === "AWAY",
     );
     if (active.length === 0) {
-      Alert.alert(
+      showAppAlert(
         "Add staff first",
         "This booking has no barber assigned. Add staff, then approve.",
       );
       return;
     }
 
-    Alert.alert(
+    showAppAlert(
       "Assign barber",
       "Customer chose Any available. Who should take this booking?",
       [
@@ -391,7 +391,7 @@ export default function BarberAppointmentsScreen() {
   };
 
   const confirmCancel = (appointment: ShopAppointment) => {
-    Alert.alert(
+    showAppAlert(
       "Cancel appointment",
       `Cancel ${appointment.customerName}'s appointment?`,
       [
@@ -408,7 +408,7 @@ export default function BarberAppointmentsScreen() {
   };
 
   const confirmReject = (appointment: ShopAppointment) => {
-    Alert.alert(
+    showAppAlert(
       "Reject appointment",
       `Reject ${appointment.customerName}'s request?`,
       [
@@ -427,7 +427,7 @@ export default function BarberAppointmentsScreen() {
   const callCustomer = async (appointment: ShopAppointment) => {
     const phone = appointment.customerPhone?.trim();
     if (!phone) {
-      Alert.alert(
+      showAppAlert(
         "No phone number",
         "This appointment does not have a customer phone number.",
       );
@@ -438,12 +438,12 @@ export default function BarberAppointmentsScreen() {
     try {
       const canOpen = await Linking.canOpenURL(url);
       if (!canOpen) {
-        Alert.alert("Unable to call", "Phone dialer is not available.");
+        showAppAlert("Unable to call", "Phone dialer is not available.");
         return;
       }
       await Linking.openURL(url);
     } catch {
-      Alert.alert("Unable to call", "Could not open the phone dialer.");
+      showAppAlert("Unable to call", "Could not open the phone dialer.");
     }
   };
 

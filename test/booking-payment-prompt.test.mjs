@@ -33,4 +33,5 @@ test("prompts when a pending booking becomes approved, but not after payment", (
   const approved = { ...request, status: "CONFIRMED" };
   assert.equal(nextBookingToPay([approved], new Set()).id, "request");
   assert.equal(nextBookingToPay([{ ...approved, paymentStatus: "PAID" }], new Set()), null);
+  assert.equal(nextBookingToPay([{ ...approved, paymentAwaitingCapture: true }], new Set()), null);
 });

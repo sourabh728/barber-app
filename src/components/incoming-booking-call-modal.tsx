@@ -15,6 +15,7 @@ import {
 
 import type { ShopAppointment } from "@/services/shop-appointments-api";
 import { showAppAlert } from "@/utils/app-alert";
+import { AppAlertHost } from "@/components/app-alert-host";
 
 type IncomingBookingCallModalProps = {
   appointment: ShopAppointment | null;
@@ -228,6 +229,7 @@ function RingingBookingCall({
           <Text style={styles.suggestText}>Suggest another time</Text>
         </TouchableOpacity>
       </LinearGradient>
+      <AppAlertHost priority={1} />
     </Modal>
   );
 }

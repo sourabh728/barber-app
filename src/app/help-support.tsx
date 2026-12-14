@@ -2,7 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -16,6 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/context/session-provider";
+import { showAppAlert } from "@/utils/app-alert";
 
 const SUPPORT_PHONE = "8458892295";
 const SUPPORT_EMAIL = "solutionsfromyukti@gmail.com";
@@ -33,12 +33,12 @@ export default function HelpSupportScreen() {
     try {
       const canOpen = await Linking.canOpenURL(url);
       if (!canOpen) {
-        Alert.alert("Unable to call", `Please dial ${SUPPORT_PHONE} manually.`);
+        showAppAlert("Unable to call", `Please dial ${SUPPORT_PHONE} manually.`);
         return;
       }
       await Linking.openURL(url);
     } catch {
-      Alert.alert("Unable to call", `Please dial ${SUPPORT_PHONE} manually.`);
+      showAppAlert("Unable to call", `Please dial ${SUPPORT_PHONE} manually.`);
     }
   };
 
@@ -47,11 +47,11 @@ export default function HelpSupportScreen() {
     const trimmedProblem = problem.trim();
 
     if (!trimmedTitle) {
-      Alert.alert("Missing title", "Please add a grievance title.");
+      showAppAlert("Missing title", "Please add a grievance title.");
       return;
     }
     if (!trimmedProblem) {
-      Alert.alert("Missing details", "Please explain the problem.");
+      showAppAlert("Missing details", "Please explain the problem.");
       return;
     }
 
@@ -76,7 +76,7 @@ export default function HelpSupportScreen() {
         await Linking.openURL(mailto);
       }
 
-      Alert.alert(
+      showAppAlert(
         "Thanks for reaching out",
         "We will try to solve your issue as soon as possible.",
         [
@@ -89,9 +89,10 @@ export default function HelpSupportScreen() {
             },
           },
         ],
+        "success",
       );
     } catch {
-      Alert.alert(
+      showAppAlert(
         "Could not open mail",
         `Please email us at ${SUPPORT_EMAIL} or call ${SUPPORT_PHONE}.`,
       );

@@ -80,6 +80,8 @@ function SuggestBookingSlotSheet({ appointment, onClose, onSuggested }: Omit<Pro
       showAppAlert(
         "Time suggested",
         `The customer was notified about ${formatSuggestedTime(startTime)}–${formatSuggestedTime(endTime)} and can accept or decline.`,
+        undefined,
+        "success",
       );
     } catch (err) {
       setError(getAppointmentErrorMessage(err));

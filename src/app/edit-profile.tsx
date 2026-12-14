@@ -5,7 +5,6 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -19,6 +18,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/context/session-provider";
+import { showAppAlert } from "@/utils/app-alert";
 import { StateCityPicker } from "@/components/state-city-picker";
 import { BarberCountPicker } from "@/components/barber-count-picker";
 import type { AppColors } from "@/constants/theme";
@@ -99,7 +99,7 @@ function formFromProfile(profile: CurrentUserResponse): FormState {
 async function pickImage(aspect: [number, number]) {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) {
-    Alert.alert(
+    showAppAlert(
       "Permission needed",
       "Allow photo library access to upload a picture.",
     );

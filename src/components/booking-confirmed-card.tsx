@@ -22,6 +22,7 @@ type BookingConfirmedCardProps = {
   canPayOnline: boolean;
   paymentBreakdown?: PaymentBreakdown | null;
   paymentBusy: boolean;
+  paymentPending?: boolean;
   onPayOnline: () => void;
   onViewHistory: () => void;
   onPrimaryAction: () => void;
@@ -84,6 +85,7 @@ export function BookingConfirmedCard({
   canPayOnline,
   paymentBreakdown = null,
   paymentBusy,
+  paymentPending = false,
   onPayOnline,
   onViewHistory,
   onPrimaryAction,
@@ -92,18 +94,24 @@ export function BookingConfirmedCard({
   const { user } = useSession();
   const displayName = user?.name?.trim() || booking.customerName;
   const arriveBy = arrivalHint(booking.startTime);
-  const paymentLine = formatPaymentLabel(paymentSettings, booking.priceInr);
   const paymentMode = paymentSettings?.paymentMode ?? "PAY_AT_SHOP";
   const advancePaid = booking.paymentStatus === "PAID";
   const advanceRequired = paymentMode !== "PAY_AT_SHOP";
+  const paymentLine = advancePaid
+    ? "Online payment received"
+    : paymentPending
+      ? "Confirmation pending"
+      : formatPaymentLabel(paymentSettings, booking.priceInr);
 
   const statusLines = [
     "Request approved",
-    advanceRequired
-      ? advancePaid
-        ? "Online advance payment received"
-        : "Pay online advance to confirm booking"
-      : "Pay at shop",
+    advancePaid
+      ? "Payment successful"
+      : paymentPending
+        ? "Payment confirmation pending"
+        : advanceRequired
+          ? "Pay online advance to confirm booking"
+          : "Pay at shop",
     `Slot confirmed: ${formatTime12h(booking.startTime)} – ${formatTime12h(booking.endTime)}`,
     `Date: ${formatConfirmDate(booking.date)}`,
     `Payment: ${paymentLine}`,
@@ -116,7 +124,9 @@ export function BookingConfirmedCard({
     <View style={styles.wrap}>
       <Text style={styles.heading}>Booking Confirmation</Text>
       <Text style={styles.subheading}>
-        {advanceRequired && !advancePaid
+        {paymentPending && !advancePaid
+          ? "Your payment is being confirmed. Please do not pay again."
+          : advanceRequired && !advancePaid
           ? "Your booking is approved. Review the payment below and pay the advance securely before checking in."
           : "Your booking is approved. We look forward to seeing you."}
       </Text>
@@ -196,7 +206,7 @@ export function BookingConfirmedCard({
         </>
       ) : null}
 
-      {(!advanceRequired || advancePaid) && (
+      {(!paymentPending && (!advanceRequired || advancePaid)) && (
         <TouchableOpacity
           style={styles.pillButton}
           onPress={onPrimaryAction}

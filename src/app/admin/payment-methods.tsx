@@ -3,7 +3,6 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { showAppAlert } from "@/utils/app-alert";
 import {
   fetchPayoutReviews,
   getPayoutMethodError,
@@ -62,7 +62,7 @@ export default function AdminPaymentMethodsScreen() {
   };
 
   const confirmApproval = (item: PayoutReview) => {
-    Alert.alert(
+    showAppAlert(
       "Approve payment method?",
       "Confirm that you have manually checked the account holder and UPI details. This does not create a Razorpay account or enable payouts.",
       [

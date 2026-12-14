@@ -27,6 +27,7 @@ import {
   type ShopStaff,
 } from "@/services/shop-staff-api";
 import { showAppAlert } from "@/utils/app-alert";
+import { AppAlertHost } from "@/components/app-alert-host";
 import {
   reconcileDismissedRequests,
   selectRingingRequest,
@@ -248,6 +249,7 @@ export function BarberIncomingCallHost() {
             </TouchableOpacity>
           </Pressable>
         </Pressable>
+        {acceptTarget ? <AppAlertHost priority={1} /> : null}
       </Modal>
     </>
   );

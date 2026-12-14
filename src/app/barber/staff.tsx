@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { showAppAlert } from "@/utils/app-alert";
 
 import {
   createMyShopStaff,
@@ -311,7 +311,7 @@ export default function BarberStaffScreen() {
   };
 
   const confirmDelete = (member: ShopStaff) => {
-    Alert.alert(
+    showAppAlert(
       "Delete staff member",
       `Remove ${member.name} from your shop staff?`,
       [

@@ -21,6 +21,8 @@ export default function ScanServiceQrScreen() {
           showAppAlert(
             "Service started",
             `${result.customerName} · ${result.serviceName}`,
+            undefined,
+            "success",
           );
           router.replace("/barber/appointments");
         } catch (error) {

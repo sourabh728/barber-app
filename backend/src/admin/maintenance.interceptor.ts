@@ -33,6 +33,7 @@ export class MaintenanceInterceptor implements NestInterceptor {
     const allowlisted =
       path.startsWith('/auth') ||
       path.startsWith('/settings') ||
+      path === '/webhooks/razorpay' ||
       path === '/health' ||
       path === '/' ||
       path === '/admin' ||

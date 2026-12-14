@@ -3,7 +3,6 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -14,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { showAppAlert } from "@/utils/app-alert";
 
 import {
   createMyShopService,
@@ -127,7 +127,7 @@ export default function BarberServicesScreen() {
   };
 
   const remove = (service: ShopServiceItem) => {
-    Alert.alert("Delete service", `Remove ${service.name}?`, [
+    showAppAlert("Delete service", `Remove ${service.name}?`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",

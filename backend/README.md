@@ -49,7 +49,18 @@ Create a separate Node.js app for the API (not the Expo app at the repo root):
 Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the API environment. Start
 with Razorpay Test Mode credentials; keep the secret on the server and never
 put it in the mobile app. The Android app creates an order through the API and
-the API verifies Razorpay's checkout signature before marking the advance paid.
+the API verifies Razorpay's checkout signature and confirms capture before
+marking the advance paid. The barber receives an in-app notification and, when
+available, a push notification. The reported percentage is the paid service
+advance, excluding platform and gateway fees.
+
+Configure Razorpay automatic capture. Set `RAZORPAY_WEBHOOK_SECRET` in the API
+environment to a strong secret, and configure a Razorpay webhook at
+`https://trimshim.com/webhooks/razorpay` with the same secret and the
+`payment.captured` event. Use separate secrets for test and live environments.
+The webhook handles successful payments even if the customer closes the app;
+the booking screen also checks capture while it is open. Never publish or share
+the webhook secret.
 
 The existing payment settings determine the advance amount. A paid booking
 cancelled later is not refunded automatically; the shop/admin must process the

@@ -16,6 +16,7 @@ export type CustomerBooking = {
   priceInr: number;
   status: AppointmentStatus;
   paymentStatus: "NOT_REQUIRED" | "PENDING" | "PAID";
+  paymentAwaitingCapture?: boolean;
   date: string;
   startTime: string;
   endTime: string;
@@ -173,6 +174,17 @@ export async function verifyAppointmentPayment(
   const response = await api.post<{ paymentStatus: "PAID" }>(
     `/customers/me/appointments/${appointmentId}/payment/verify`,
     payment,
+  );
+  return response.data;
+}
+
+export async function refreshAppointmentPaymentStatus(
+  appointmentId: string,
+  signal?: AbortSignal,
+) {
+  const response = await api.get<{ paymentStatus: "PENDING" | "PAID" }>(
+    `/customers/me/appointments/${appointmentId}/payment/status`,
+    { signal },
   );
   return response.data;
 }

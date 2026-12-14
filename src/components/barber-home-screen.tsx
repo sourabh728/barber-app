@@ -44,6 +44,7 @@ import {
     type ShopStaff,
 } from "@/services/shop-staff-api";
 import { showAppAlert } from "@/utils/app-alert";
+import { AppAlertHost } from "@/components/app-alert-host";
 
 const SLOT_BLOCK_MINUTES = 45;
 
@@ -728,6 +729,7 @@ export function BarberHomeScreen() {
             </TouchableOpacity>
           </Pressable>
         </Pressable>
+        {acceptTarget ? <AppAlertHost priority={1} /> : null}
       </Modal>
 
       <WalkInBookingDialog
@@ -739,7 +741,7 @@ export function BarberHomeScreen() {
         onClose={() => setWalkInSlot(null)}
         onCreated={() => {
           void loadDashboard(true);
-          showAppAlert("Walk-in booked", "The slot is marked as booked.");
+          showAppAlert("Walk-in booked", "The slot is marked as booked.", undefined, "success");
         }}
       />
     </View>

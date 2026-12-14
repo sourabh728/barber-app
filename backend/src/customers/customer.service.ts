@@ -27,6 +27,7 @@ type CustomerAppointmentRecord = {
   priceInr: number;
   status: AppointmentStatus;
   paymentStatus: AppointmentPaymentStatus;
+  razorpayPaymentId: string | null;
   date: Date;
   startTime: string;
   endTime: string;
@@ -56,6 +57,9 @@ function serializeCustomerAppointment(appointment: CustomerAppointmentRecord) {
     priceInr: appointment.priceInr,
     status: appointment.status,
     paymentStatus: appointment.paymentStatus,
+    paymentAwaitingCapture:
+      appointment.paymentStatus === AppointmentPaymentStatus.PENDING &&
+      appointment.razorpayPaymentId !== null,
     date: formatDateOnly(appointment.date),
     startTime: appointment.startTime,
     endTime: appointment.endTime,

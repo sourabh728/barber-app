@@ -286,6 +286,8 @@ export default function AdminDashboardScreen() {
         maintenanceEnabled
           ? "App is down for maintenance. Users will see your reason."
           : "App is live again.",
+        undefined,
+        "success",
       );
     } catch (err) {
       showAppAlert("Error", getAdminErrorMessage(err));
@@ -341,7 +343,7 @@ export default function AdminDashboardScreen() {
         payoutIfsc: payoutIfsc.trim() || null,
       });
       applySettings(updated);
-      showAppAlert("Saved", "Payment settings updated for all bookings.");
+      showAppAlert("Saved", "Payment settings updated for all bookings.", undefined, "success");
     } catch (err) {
       showAppAlert("Error", getAdminErrorMessage(err));
     } finally {

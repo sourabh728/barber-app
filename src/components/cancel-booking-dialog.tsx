@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppAlertHost } from "@/components/app-alert-host";
 
 type CancelBookingDialogProps = {
   visible: boolean;
@@ -81,6 +82,7 @@ export function CancelBookingDialog({
           </TouchableOpacity>
         </Pressable>
       </Pressable>
+      {visible ? <AppAlertHost priority={1} /> : null}
     </Modal>
   );
 }

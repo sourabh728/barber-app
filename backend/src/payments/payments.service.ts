@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -22,6 +23,7 @@ import {
   ADVANCE_PERCENT,
   computePaymentBreakdown,
   PaymentBreakdown,
+  PLATFORM_FEE_PERCENT,
 } from './payment-breakdown';
 
 type RazorpayOrderResponse = {
@@ -243,6 +245,11 @@ export class PaymentsService {
     if (appointment.paymentStatus === AppointmentPaymentStatus.PAID) {
       throw new ConflictException('This booking has already been paid');
     }
+    if (appointment.razorpayPaymentId) {
+      throw new ConflictException(
+        'Your payment is being confirmed. Do not pay again; check the booking status shortly.',
+      );
+    }
     if (appointment.razorpayOrderId && appointment.paymentAmountPaise) {
       return this.orderCheckoutOptions(appointment, keyId);
     }
@@ -347,7 +354,6 @@ export class PaymentsService {
         paymentStatus: true,
         razorpayOrderId: true,
         razorpayPaymentId: true,
-        shop: { select: { ownerId: true, name: true } },
       },
     });
 
@@ -381,23 +387,23 @@ export class PaymentsService {
       throw new BadRequestException('Razorpay payment signature is invalid');
     }
 
-    const updated = await this.prisma.appointment.updateMany({
+    const reserved = await this.prisma.appointment.updateMany({
       where: {
         id: appointment.id,
         customerId: userId,
-        status: {
-          in: [AppointmentStatus.CONFIRMED, AppointmentStatus.CANCELLED],
-        },
         paymentStatus: AppointmentPaymentStatus.PENDING,
         razorpayOrderId: appointment.razorpayOrderId,
+        OR: [
+          { razorpayPaymentId: null },
+          { razorpayPaymentId: dto.razorpay_payment_id },
+        ],
       },
       data: {
-        paymentStatus: AppointmentPaymentStatus.PAID,
         razorpayPaymentId: dto.razorpay_payment_id,
       },
     });
 
-    if (updated.count === 0) {
+    if (reserved.count === 0) {
       const latest = await this.prisma.appointment.findUnique({
         where: { id: appointment.id },
         select: {
@@ -415,15 +421,290 @@ export class PaymentsService {
       throw new ConflictException('This booking payment has already changed');
     }
 
-    if (appointment.status === AppointmentStatus.CANCELLED) {
-      await this.notificationsService.create({
-        userId: appointment.shop.ownerId,
-        title: 'Razorpay payment received after cancellation',
-        body: `A Razorpay advance for ${appointment.shop.name} was received after the booking was cancelled. A shop/admin must process the refund manually.`,
-        appointmentId: appointment.id,
-      });
+    const status = await this.refreshAppointmentPayment(userId, appointmentId);
+    if (status.paymentStatus !== AppointmentPaymentStatus.PAID) {
+      throw new ConflictException(
+        'Your payment is being confirmed. Do not pay again; check the booking status shortly.',
+      );
     }
-
     return { paymentStatus: AppointmentPaymentStatus.PAID };
+  }
+
+  private async fetchCapturedPayment(
+    paymentId: string,
+    orderId: string,
+    amount: number,
+  ) {
+    const { keyId, keySecret } = this.getCredentials();
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`,
+        {
+          signal: AbortSignal.timeout(15_000),
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`,
+          },
+        },
+      );
+    } catch (error) {
+      this.logger.error('Could not check Razorpay payment status', error);
+      throw new BadGatewayException(
+        'Could not confirm payment status. Please check again shortly.',
+      );
+    }
+    const payment: unknown = await response.json().catch(() => null);
+    if (
+      !response.ok ||
+      typeof payment !== 'object' ||
+      payment === null ||
+      !('id' in payment) ||
+      payment.id !== paymentId ||
+      !('order_id' in payment) ||
+      payment.order_id !== orderId ||
+      !('amount' in payment) ||
+      payment.amount !== amount ||
+      !('currency' in payment) ||
+      payment.currency !== 'INR' ||
+      !('status' in payment) ||
+      typeof payment.status !== 'string' ||
+      !('amount_refunded' in payment) ||
+      payment.amount_refunded !== 0
+    ) {
+      this.logger.error(
+        `Razorpay payment status check failed with HTTP ${response.status}`,
+      );
+      throw new BadGatewayException(
+        'Could not confirm payment status. Please contact support.',
+      );
+    }
+    if (payment.status === 'authorized' || payment.status === 'created')
+      return false;
+    if (payment.status !== 'captured') {
+      throw new ConflictException(
+        'This payment is not captured. Please contact support before retrying.',
+      );
+    }
+    return true;
+  }
+
+  private async recordCapturedPayment(
+    appointmentId: string,
+    orderId: string,
+    paymentId: string,
+    amount: number,
+  ) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.appointment.updateMany({
+        where: {
+          id: appointmentId,
+          razorpayOrderId: orderId,
+          paymentAmountPaise: amount,
+          paymentStatus: AppointmentPaymentStatus.PENDING,
+          OR: [{ razorpayPaymentId: null }, { razorpayPaymentId: paymentId }],
+        },
+        data: {
+          paymentStatus: AppointmentPaymentStatus.PAID,
+          razorpayPaymentId: paymentId,
+        },
+      });
+      if (updated.count !== 1) {
+        const existing = await tx.appointment.findUnique({
+          where: { id: appointmentId },
+          select: { paymentStatus: true, razorpayPaymentId: true },
+        });
+        if (
+          existing?.paymentStatus === AppointmentPaymentStatus.PAID &&
+          existing.razorpayPaymentId === paymentId
+        ) {
+          return null;
+        }
+        throw new ConflictException(
+          'This booking payment has already changed. Please contact support.',
+        );
+      }
+      const appointment = await tx.appointment.findUniqueOrThrow({
+        where: { id: appointmentId },
+        select: {
+          status: true,
+          customerName: true,
+          serviceName: true,
+          paymentAdvancePaise: true,
+          paymentPlatformFeePaise: true,
+          shop: { select: { ownerId: true, name: true } },
+        },
+      });
+      const cancelled =
+        appointment.status === AppointmentStatus.CANCELLED ||
+        appointment.status === AppointmentStatus.REJECTED;
+      const advance = appointment.paymentAdvancePaise;
+      // The order snapshots a fee based on the original service price.
+      const originalTotal =
+        appointment.paymentPlatformFeePaise === null ||
+        PLATFORM_FEE_PERCENT <= 0
+          ? null
+          : (appointment.paymentPlatformFeePaise * 100) / PLATFORM_FEE_PERCENT;
+      const portion =
+        advance === null || !originalTotal
+          ? 'the online advance'
+          : `${Math.round((advance * 100) / originalTotal)}% of the service price`;
+      const title = cancelled
+        ? 'Payment received after cancellation'
+        : 'Customer payment received';
+      const body = cancelled
+        ? `A payment for ${appointment.shop.name} was captured after the booking was cancelled. A shop/admin must process the refund manually.`
+        : `${appointment.customerName} paid ${portion} online for ${appointment.serviceName}.`;
+      const notice = {
+        userId: appointment.shop.ownerId,
+        title,
+        body,
+        href: '/barber/appointments',
+        appointmentId,
+      };
+      await tx.notification.create({ data: notice });
+      return notice;
+    });
+
+    if (result) {
+      void this.notificationsService
+        .sendPushToUser(result.userId, {
+          title: 'Booking update',
+          body: 'Open the app to see a booking update.',
+          href: result.href,
+          appointmentId: result.appointmentId,
+          channelId: 'booking-updates',
+          data: { type: 'BOOKING_UPDATE' },
+        })
+        .catch((error: unknown) => {
+          this.logger.error('Could not send payment notification', error);
+        });
+    }
+  }
+
+  async refreshAppointmentPayment(userId: string, appointmentId: string) {
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { id: appointmentId, customerId: userId },
+      select: {
+        id: true,
+        paymentStatus: true,
+        razorpayOrderId: true,
+        razorpayPaymentId: true,
+        paymentAmountPaise: true,
+      },
+    });
+    if (!appointment) throw new NotFoundException('Booking not found');
+    if (appointment.paymentStatus === AppointmentPaymentStatus.PAID) {
+      return { paymentStatus: AppointmentPaymentStatus.PAID };
+    }
+    if (
+      !appointment.razorpayOrderId ||
+      !appointment.razorpayPaymentId ||
+      !appointment.paymentAmountPaise
+    ) {
+      throw new ConflictException(
+        'There is no payment awaiting confirmation for this booking.',
+      );
+    }
+    const captured = await this.fetchCapturedPayment(
+      appointment.razorpayPaymentId,
+      appointment.razorpayOrderId,
+      appointment.paymentAmountPaise,
+    );
+    if (!captured) return { paymentStatus: AppointmentPaymentStatus.PENDING };
+    await this.recordCapturedPayment(
+      appointment.id,
+      appointment.razorpayOrderId,
+      appointment.razorpayPaymentId,
+      appointment.paymentAmountPaise,
+    );
+    return { paymentStatus: AppointmentPaymentStatus.PAID };
+  }
+
+  async handleCapturedWebhook(
+    rawBody: Buffer | undefined,
+    signature: string | undefined,
+    body: unknown,
+  ) {
+    const secret = this.configService
+      .get<string>('RAZORPAY_WEBHOOK_SECRET')
+      ?.trim();
+    if (!secret)
+      throw new ServiceUnavailableException(
+        'Razorpay webhook is not configured.',
+      );
+    if (!rawBody || !signature || !/^[a-fA-F0-9]{64}$/.test(signature)) {
+      throw new UnauthorizedException('Invalid webhook signature.');
+    }
+    const expected = createHmac('sha256', secret).update(rawBody).digest();
+    const received = Buffer.from(signature, 'hex');
+    if (
+      received.length !== expected.length ||
+      !timingSafeEqual(expected, received)
+    ) {
+      throw new UnauthorizedException('Invalid webhook signature.');
+    }
+    if (typeof body !== 'object' || body === null || !('event' in body)) {
+      throw new BadRequestException('Invalid webhook payload.');
+    }
+    if (body.event !== 'payment.captured') return;
+    if (
+      !('payload' in body) ||
+      typeof body.payload !== 'object' ||
+      body.payload === null ||
+      !('payment' in body.payload) ||
+      typeof body.payload.payment !== 'object' ||
+      body.payload.payment === null ||
+      !('entity' in body.payload.payment) ||
+      typeof body.payload.payment.entity !== 'object' ||
+      body.payload.payment.entity === null
+    ) {
+      throw new BadRequestException('Invalid payment webhook payload.');
+    }
+    const payment = body.payload.payment.entity;
+    if (
+      !('id' in payment) ||
+      typeof payment.id !== 'string' ||
+      !/^pay_[A-Za-z0-9]+$/.test(payment.id) ||
+      !('order_id' in payment) ||
+      typeof payment.order_id !== 'string' ||
+      !/^order_[A-Za-z0-9]+$/.test(payment.order_id) ||
+      !('amount' in payment) ||
+      typeof payment.amount !== 'number' ||
+      !Number.isSafeInteger(payment.amount) ||
+      !('currency' in payment) ||
+      payment.currency !== 'INR' ||
+      !('status' in payment) ||
+      payment.status !== 'captured'
+    ) {
+      throw new BadRequestException('Invalid captured payment details.');
+    }
+    const appointment = await this.prisma.appointment.findUnique({
+      where: { razorpayOrderId: payment.order_id },
+      select: { id: true, paymentAmountPaise: true },
+    });
+    if (!appointment) {
+      this.logger.warn('Received a captured payment for an unknown order.');
+      return;
+    }
+    if (appointment.paymentAmountPaise !== payment.amount) {
+      throw new ConflictException(
+        'The captured payment amount does not match the booking.',
+      );
+    }
+    if (
+      !(await this.fetchCapturedPayment(
+        payment.id,
+        payment.order_id,
+        payment.amount,
+      ))
+    ) {
+      throw new ConflictException('Razorpay has not yet confirmed capture.');
+    }
+    await this.recordCapturedPayment(
+      appointment.id,
+      payment.order_id,
+      payment.id,
+      payment.amount,
+    );
   }
 }

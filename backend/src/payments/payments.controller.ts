@@ -1,4 +1,12 @@
-import { Controller, Body, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Body,
+  Get,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { Request } from 'express';
 import { UserRole } from '../../generated/prisma/enums';
 
@@ -51,6 +59,17 @@ export class PaymentsController {
       req.user.userId,
       appointmentId,
       dto,
+    );
+  }
+
+  @Get('status')
+  refreshPayment(
+    @Param('appointmentId') appointmentId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.paymentsService.refreshAppointmentPayment(
+      req.user.userId,
+      appointmentId,
     );
   }
 }
