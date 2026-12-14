@@ -75,6 +75,23 @@ without migrating the encrypted data makes existing submissions unreadable.
 For example, generate a key locally with
 `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
 
+### Recording manual barber settlements
+
+When Route is unavailable, keep `ROUTE_TRANSFERS_ENABLED=false`. The admin
+website lists the recorded paid advances for completed bookings by shop owner;
+it does not send money. Verify the destination, capture/refund status, prior
+settlements and any Route-held transfers, pay the barber separately, and record
+the exact batch with a payment reference. New bookings arriving afterward
+remain pending. Recording uses the same per-booking ledger as Route to prevent
+later automatic transfers for recorded shares. Do not run automatic transfers
+on any server while settling manually. Historical or incomplete bookings are
+excluded and must be reconciled separately; they are not assumed unpaid.
+Only the latest 100 recorded manual batches are shown. Partial payments within
+a displayed batch cannot be recorded. The platform fee remains in the primary
+account and is not included in the barber amount.
+
+### Linked-account setup
+
 Barbers submit their legal business and UPI details under Profile > Payment
 method. In the admin website, review the submission, create its Razorpay
 linked account, and compare the bank-returned holder name in Razorpay against

@@ -39,6 +39,8 @@ async function main() {
     `);
     await db.exec(readFileSync(join(process.cwd(), 'prisma', 'migrations',
       '20261214100000_route_account_onboarding', 'migration.sql'), 'utf8'));
+    await db.exec(readFileSync(join(process.cwd(), 'prisma', 'migrations',
+      '20261214120000_manual_settlement_reference', 'migration.sql'), 'utf8'));
     await server.start();
     process.env.DATABASE_URL = `postgresql://test:test@${server.getServerConn()}/test`;
     prisma = new PrismaService();
@@ -261,6 +263,45 @@ async function main() {
     assert.equal(invalidSnapshot.held, 1);
     const invalid = await db.query('SELECT "payoutManualReview" FROM "Appointment" WHERE id = $1', ['booking16']);
     assert.equal(invalid.rows[0].payoutManualReview, true);
+
+    await addBooking(17);
+    await addBooking(18);
+    await addBooking(19);
+    await db.query(`UPDATE "Appointment" SET "completedAt" = '2018-01-01' WHERE id = 'booking17'`);
+    await db.query(`UPDATE "Appointment" SET "completedAt" = CURRENT_TIMESTAMP + INTERVAL '1 day' WHERE id = 'booking19'`);
+    const list = await transfers.manualSettlements();
+    assert.equal(list.manualEnabled, false);
+    assert.equal(list.reviewCount, 2);
+    assert.deepEqual(new Set(list.reviewBookings.map((item) => item.id)), new Set(['booking16', 'booking19']));
+    const pending = list.groups.find((group) => group.ownerId === 'barber');
+    assert.deepEqual(pending.bookings.map((item) => item.id), ['booking17', 'booking18']);
+    assert.equal(pending.pendingPaise, 20000);
+    const settlement = { ownerId: 'barber', bookingIds: ['booking17'], paymentIds: ['pay_17'], amountPaise: 10000, reference: 'upi-ref-17' };
+    await assert.rejects(() => transfers.recordManualSettlement(settlement, 'admin'), /Disable Route transfers/);
+    config.set('ROUTE_TRANSFERS_ENABLED', 'false');
+    await assert.rejects(() => transfers.recordManualSettlement({ ...settlement, amountPaise: 9999 }, 'admin'), /amount changed/);
+    await assert.rejects(() => transfers.recordManualSettlement({ ...settlement, paymentIds: ['pay_wrong'] }, 'admin'), /booking changed/);
+    const beforeManual = transferRequests.length;
+    await transfers.recordManualSettlement(settlement, 'admin');
+    await assert.rejects(() => transfers.recordManualSettlement(settlement, 'admin'), /already settled or reserved/);
+    assert.equal(transferRequests.length, beforeManual);
+    const history = await transfers.manualSettlements();
+    assert.equal(history.history[0].manualReference, 'upi-ref-17');
+    assert.equal(history.history[0].requestedById, 'admin');
+    assert.equal(history.groups[0].pendingPaise, 10000);
+    const concurrent = await Promise.allSettled([
+      transfers.recordManualSettlement({ ...settlement, bookingIds: ['booking18'], paymentIds: ['pay_18'] }, 'admin'),
+      otherWorker.recordManualSettlement({ ...settlement, bookingIds: ['booking18'], paymentIds: ['pay_18'] }, 'admin'),
+    ]);
+    assert.equal(concurrent.filter((result) => result.status === 'fulfilled').length, 1);
+    config.set('ROUTE_TRANSFERS_ENABLED', 'true');
+    await transfers.run(true, 'admin');
+    const manualItems = await prisma.routeTransferItem.findMany({
+      where: { appointmentId: { in: ['booking17', 'booking18'] }, kind: 'BARBER' },
+      include: { transfer: true },
+    });
+    assert.equal(manualItems.length, 2);
+    assert(manualItems.every((item) => item.transfer.status === 'MANUAL_SETTLED'));
     assert(accountRequests.every((request) => request.key));
   } finally {
     global.fetch = originalFetch;

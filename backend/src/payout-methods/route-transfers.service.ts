@@ -14,11 +14,54 @@ import {
   UserRole,
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
+import { ManualSettlementDto } from './route-account.dto';
 
 const IST_OFFSET_MS = 330 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const BARBER_MINIMUM_PAISE = 50_000;
 const VPA_MAXIMUM_PAISE = 10_000_000;
+
+function validManualBooking(booking: {
+  completedAt: Date | null;
+  payoutManualReview: boolean;
+  razorpayPaymentId: string | null;
+  razorpayOrderId: string | null;
+  paymentAmountPaise: number | null;
+  paymentAdvancePaise: number | null;
+  paymentPlatformFeePaise: number | null;
+}) {
+  return (
+    !!booking.completedAt &&
+    booking.completedAt <= new Date() &&
+    !booking.payoutManualReview &&
+    !!booking.razorpayPaymentId &&
+    !!booking.razorpayOrderId &&
+    booking.paymentAmountPaise !== null &&
+    booking.paymentAdvancePaise !== null &&
+    booking.paymentPlatformFeePaise !== null &&
+    booking.paymentAmountPaise > 0 &&
+    booking.paymentAdvancePaise > 0 &&
+    booking.paymentPlatformFeePaise >= 0 &&
+    booking.paymentAdvancePaise + booking.paymentPlatformFeePaise <=
+      booking.paymentAmountPaise
+  );
+}
+
+const manualBookingSelect = {
+  id: true,
+  status: true,
+  paymentStatus: true,
+  completedAt: true,
+  payoutManualReview: true,
+  razorpayPaymentId: true,
+  razorpayOrderId: true,
+  paymentAmountPaise: true,
+  paymentAdvancePaise: true,
+  paymentPlatformFeePaise: true,
+  shop: {
+    select: { name: true, ownerId: true, owner: { select: { name: true } } },
+  },
+} as const;
 
 export function mostRecentSixPmIst(now: Date) {
   const shifted = new Date(now.getTime() + IST_OFFSET_MS);
@@ -154,6 +197,231 @@ export class RouteTransfersService implements OnModuleInit, OnModuleDestroy {
         },
       },
     });
+  }
+
+  async manualSettlements() {
+    const bookings = await this.prisma.appointment.findMany({
+      where: {
+        status: AppointmentStatus.COMPLETED,
+        paymentStatus: AppointmentPaymentStatus.PAID,
+      },
+      select: manualBookingSelect,
+      orderBy: [{ completedAt: 'asc' }, { id: 'asc' }],
+    });
+    const items = await this.prisma.routeTransferItem.findMany({
+      where: {
+        kind: 'BARBER',
+        appointmentId: { in: bookings.map((b) => b.id) },
+      },
+      select: { appointmentId: true },
+    });
+    const reserved = new Set(items.map((item) => item.appointmentId));
+    const groups = new Map<
+      string,
+      {
+        ownerId: string;
+        ownerName: string;
+        pendingPaise: number;
+        bookingCount: number;
+        batchPaise: number;
+        bookings: {
+          id: string;
+          shopName: string;
+          paymentId: string;
+          amountPaise: number;
+        }[];
+      }
+    >();
+    let reviewCount = 0;
+    const reviewBookings: {
+      id: string;
+      ownerName: string;
+      shopName: string;
+      paymentId: string | null;
+      advancePaise: number | null;
+    }[] = [];
+    for (const booking of bookings) {
+      if (reserved.has(booking.id)) continue;
+      if (
+        !validManualBooking(booking) ||
+        !booking.razorpayPaymentId ||
+        !booking.paymentAdvancePaise
+      ) {
+        reviewCount++;
+        if (reviewBookings.length < 100) {
+          reviewBookings.push({
+            id: booking.id,
+            ownerName: booking.shop.owner.name,
+            shopName: booking.shop.name,
+            paymentId: booking.razorpayPaymentId,
+            advancePaise: booking.paymentAdvancePaise,
+          });
+        }
+        continue;
+      }
+      const ownerId = booking.shop.ownerId;
+      const group = groups.get(ownerId) ?? {
+        ownerId,
+        ownerName: booking.shop.owner.name,
+        pendingPaise: 0,
+        bookingCount: 0,
+        batchPaise: 0,
+        bookings: [],
+      };
+      group.pendingPaise += booking.paymentAdvancePaise;
+      group.bookingCount++;
+      if (
+        group.bookings.length < 250 &&
+        group.batchPaise + booking.paymentAdvancePaise <= 2_147_483_647
+      ) {
+        group.batchPaise += booking.paymentAdvancePaise;
+        group.bookings.push({
+          id: booking.id,
+          shopName: booking.shop.name,
+          paymentId: booking.razorpayPaymentId,
+          amountPaise: booking.paymentAdvancePaise,
+        });
+      }
+      groups.set(ownerId, group);
+    }
+    const history = await this.prisma.routeTransfer.findMany({
+      where: { kind: 'BARBER', status: 'MANUAL_SETTLED' },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: {
+        id: true,
+        recipientOwnerId: true,
+        amountPaise: true,
+        manualReference: true,
+        requestedById: true,
+        createdAt: true,
+      },
+    });
+    const owners = await this.prisma.user.findMany({
+      where: { id: { in: history.map((entry) => entry.recipientOwnerId) } },
+      select: { id: true, name: true },
+    });
+    const names = new Map(owners.map((owner) => [owner.id, owner.name]));
+    return {
+      manualEnabled:
+        this.config.get<string>('ROUTE_TRANSFERS_ENABLED') !== 'true',
+      reviewCount,
+      reviewBookings,
+      groups: [...groups.values()].sort((a, b) =>
+        a.ownerName.localeCompare(b.ownerName),
+      ),
+      history: history.map((entry) => ({
+        ...entry,
+        ownerName: names.get(entry.recipientOwnerId) ?? entry.recipientOwnerId,
+      })),
+    };
+  }
+
+  async recordManualSettlement(dto: ManualSettlementDto, adminId: string) {
+    if (this.config.get<string>('ROUTE_TRANSFERS_ENABLED') === 'true') {
+      throw new ConflictException(
+        'Disable Route transfers before recording manual settlements.',
+      );
+    }
+    if (
+      !dto.bookingIds.length ||
+      new Set(dto.bookingIds).size !== dto.bookingIds.length ||
+      dto.paymentIds.length !== dto.bookingIds.length ||
+      new Set(dto.paymentIds).size !== dto.paymentIds.length
+    ) {
+      throw new ConflictException('Invalid booking selection.');
+    }
+    const expectedPayments = new Map(
+      dto.bookingIds.map((id, index) => [id, dto.paymentIds[index]]),
+    );
+    const cutoff = new Date();
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const entries: {
+          appointmentId: string;
+          kind: string;
+          amountPaise: number;
+          paymentId: string;
+          orderId: string;
+          capturedPaise: number;
+        }[] = [];
+        for (const id of [...dto.bookingIds].sort()) {
+          const locked = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM "Appointment" WHERE id = ${id} FOR UPDATE`;
+          if (!locked.length)
+            throw new ConflictException('A booking no longer exists.');
+          const booking = await tx.appointment.findUniqueOrThrow({
+            where: { id },
+            select: manualBookingSelect,
+          });
+          if (
+            booking.status !== AppointmentStatus.COMPLETED ||
+            booking.paymentStatus !== AppointmentPaymentStatus.PAID ||
+            booking.shop.ownerId !== dto.ownerId ||
+            !validManualBooking(booking) ||
+            !booking.razorpayPaymentId ||
+            booking.razorpayPaymentId !== expectedPayments.get(id) ||
+            !booking.razorpayOrderId ||
+            !booking.paymentAmountPaise ||
+            !booking.paymentAdvancePaise ||
+            !booking.completedAt ||
+            booking.completedAt > cutoff
+          ) {
+            throw new ConflictException(
+              'A booking changed. Refresh and reconcile before recording payment.',
+            );
+          }
+          const previous = await tx.routeTransferItem.findUnique({
+            where: {
+              appointmentId_kind: { appointmentId: id, kind: 'BARBER' },
+            },
+          });
+          if (previous)
+            throw new ConflictException(
+              'A booking is already settled or reserved. Refresh and reconcile.',
+            );
+          entries.push({
+            appointmentId: id,
+            kind: 'BARBER',
+            amountPaise: booking.paymentAdvancePaise,
+            paymentId: booking.razorpayPaymentId,
+            orderId: booking.razorpayOrderId,
+            capturedPaise: booking.paymentAmountPaise,
+          });
+        }
+        const amount = entries.reduce((sum, item) => sum + item.amountPaise, 0);
+        if (amount !== dto.amountPaise || amount > 2_147_483_647) {
+          throw new ConflictException(
+            'The amount changed. Refresh and reconcile before recording payment.',
+          );
+        }
+        return tx.routeTransfer.create({
+          data: {
+            recipientAccountId: '',
+            recipientOwnerId: dto.ownerId,
+            kind: 'BARBER',
+            amountPaise: amount,
+            status: 'MANUAL_SETTLED',
+            manualReference: dto.reference.trim(),
+            requestedById: adminId,
+            cutoffAt: cutoff,
+            items: { create: entries },
+          },
+        });
+      });
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'A booking was settled or reserved concurrently. Refresh and reconcile.',
+        );
+      }
+      throw error;
+    }
   }
 
   async retryUnavailable(id: string, adminId: string) {

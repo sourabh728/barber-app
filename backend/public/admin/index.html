@@ -190,9 +190,17 @@
               <div id="route-reviews" class="loading">Loading linked accounts…</div>
             </div>
             <div class="panel">
+              <h2>Manual barber settlements</h2>
+              <p class="help">These are completed bookings with recorded paid advances. Check capture, refunds, past payments and the barber's UPI details before sending money yourself. Coordinate with other admins to avoid paying the same batch twice. This screen does not send money. Record a settlement immediately after sending it. Bookings already reserved for Route are not included; reconcile them in the Route transfer list.</p>
+              <button id="refresh-manual-settlements" type="button" class="secondary">Refresh pending amounts</button>
+              <div id="manual-settlements" class="loading">Loading pending amounts…</div>
+              <h3>Recorded manual settlements</h3>
+              <div id="manual-settlement-history"></div>
+            </div>
+            <div class="panel">
               <h2>Route transfers</h2>
               <p class="help">The scheduled run includes completed bookings through 6 pm IST and requires at least ₹500 per barber. The manual run includes completed bookings now and bypasses that minimum. Transfers needing review must be reconciled in Razorpay; do not retry an uncertain transfer.</p>
-              <button id="run-route-transfers" type="button" class="primary">Run manual settlement</button>
+              <button id="run-route-transfers" type="button" class="primary">Run Route transfers now</button>
               <button id="refresh-route-transfers" type="button" class="secondary">Refresh transfers</button>
               <div id="route-transfers" class="loading">Loading transfers…</div>
             </div>
@@ -230,7 +238,7 @@
       (() => {
         const tokenKey = "trimshim-admin-token";
         const $ = (id) => document.getElementById(id);
-        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), report: null, payoutReviews: [], routeReviews: [], adminRoute: null, routeLoaded: false, notifications: [], notificationCount: 0 };
+        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), report: null, payoutReviews: [], routeReviews: [], adminRoute: null, routeLoaded: false, manualSettlements: null, notifications: [], notificationCount: 0 };
         const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
         const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
         const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -267,10 +275,13 @@
           state.routeReviews = [];
           state.adminRoute = null;
           state.routeLoaded = false;
+          state.manualSettlements = null;
           $("route-admin-form").reset();
           $("route-admin-status").innerHTML = "";
           $("route-reviews").innerHTML = "";
           $("route-transfers").innerHTML = "";
+          $("manual-settlements").innerHTML = "";
+          $("manual-settlement-history").innerHTML = "";
           showLogin();
         }
 
@@ -386,6 +397,7 @@
             $("route-reviews").innerHTML = reviews.length
               ? reviews.map((item) => routeCard(item, `${item.owner.name} · ${item.owner.shops.map((shop) => shop.name).join(", ") || "No shop"}`)).join("")
               : '<div class="empty">No linked accounts submitted yet.</div>';
+            renderManualSettlements();
           }
           if (adminChanged) $("route-admin-status").innerHTML = admin ? routeCard(admin, "Admin account") : '<p class="help">No admin linked account submitted.</p>';
           if (loadAdminForm && !admin) $("route-admin-form").reset();
@@ -454,6 +466,60 @@
         $("route-reviews").addEventListener("click", handleRouteAction);
         $("route-admin-status").addEventListener("click", handleRouteAction);
 
+        function renderManualSettlements() {
+          const result = state.manualSettlements;
+          if (!result) return;
+          const warning = result.manualEnabled ? "" : '<div class="notice">Recording is disabled while automatic Route transfers are enabled. Disable Route transfers before paying manually.</div>';
+          const review = result.reviewCount ? `<div class="notice">${result.reviewCount} completed, paid booking(s) have historical, incomplete or inconsistent details and are excluded. Reconcile them manually; do not assume they are unpaid.<details><summary>Review up to 100 excluded bookings</summary>${result.reviewBookings.map((item) => `<div>${escapeHtml(item.ownerName)} · ${escapeHtml(item.shopName)} · Booking ${escapeHtml(item.id)} · Payment ${escapeHtml(item.paymentId || "missing")} · Advance ${item.advancePaise === null ? "unknown" : money(item.advancePaise / 100)}</div>`).join("")}</details></div>` : "";
+          const pendingPaise = result.groups.reduce((total, group) => total + group.pendingPaise, 0);
+          const bookingCount = result.groups.reduce((total, group) => total + group.bookingCount, 0);
+          const summary = `<div class="grid" style="margin-top:12px">
+            <div class="card"><div class="metric-label">Shop owners awaiting payment</div><div class="metric-value">${result.groups.length}</div></div>
+            <div class="card"><div class="metric-label">Pending bookings</div><div class="metric-value">${bookingCount}</div></div>
+            <div class="card"><div class="metric-label">Total eligible pending</div><div class="metric-value">${money(pendingPaise / 100)}</div></div>
+          </div><p class="help">Excludes bookings already reserved for Route and bookings requiring review.</p>`;
+          $("manual-settlements").innerHTML = warning + review + summary + (result.groups.length ? result.groups.map((group) => {
+            const route = state.routeReviews.find((item) => item.ownerId === group.ownerId);
+            const upi = route ? `${escapeHtml(route.details.upiId)} (${escapeHtml(route.details.beneficiaryName)}; verify with barber)` : "Obtain and verify UPI details with the barber.";
+            return `<div class="card manual-settlement" style="margin-top:12px" data-owner="${escapeHtml(group.ownerId)}">
+              <strong>${escapeHtml(group.ownerName)} · Pending ${money(group.pendingPaise / 100)}</strong>
+              <div>${group.bookingCount} booking(s) · UPI: ${upi}</div>
+              ${group.bookingCount > group.bookings.length ? `<div class="notice">This batch covers ${group.bookings.length} bookings (${money(group.batchPaise / 100)}). Refresh after recording it to handle the rest.</div>` : ""}
+              <details><summary>View ${group.bookings.length} booking(s) in this batch</summary>${group.bookings.map((item) => `<div>${escapeHtml(item.shopName)} · Booking ${escapeHtml(item.id)} · Payment ${escapeHtml(item.paymentId)} · ${money(item.amountPaise / 100)}</div>`).join("")}</details>
+              <label>Payment reference or payment method<input class="manual-reference" maxlength="200" placeholder="UPI transaction ID, or cash" /></label>
+              <button type="button" class="primary record-manual-settlement" ${result.manualEnabled ? "" : "disabled"}>Mark ${money(group.batchPaise / 100)} as settled</button>
+            </div>`;
+          }).join("") : '<div class="empty">No eligible unpaid barber advances.</div>');
+          $("manual-settlement-history").innerHTML = result.history.length ? result.history.map((item) => `<div class="card" style="margin-top:12px"><strong>${escapeHtml(item.ownerName)} · ${money(item.amountPaise / 100)}</strong><div>${escapeHtml(new Date(item.createdAt).toLocaleString())} · Reference: ${escapeHtml(item.manualReference)} · Recorded by: ${escapeHtml(item.requestedById)}</div></div>`).join("") : '<div class="empty">No manual settlements recorded.</div>';
+        }
+
+        async function loadManualSettlements() {
+          const token = state.token;
+          const result = await api("/route-transfers/manual-settlements");
+          if (!token || token !== state.token) return;
+          state.manualSettlements = result;
+          renderManualSettlements();
+        }
+        $("refresh-manual-settlements").addEventListener("click", () => loadManualSettlements().catch((error) => showMessage(error.message)));
+        $("manual-settlements").addEventListener("click", async (event) => {
+          const button = event.target.closest(".record-manual-settlement");
+          if (!button) return;
+          const card = button.closest(".manual-settlement");
+          const group = state.manualSettlements.groups.find((item) => item.ownerId === card.dataset.owner);
+          const reference = card.querySelector(".manual-reference").value.trim();
+          if (!reference) return showMessage("Enter the payment reference or payment method.");
+          if (!window.confirm(`Confirm you already sent ${money(group.batchPaise / 100)} to ${group.ownerName} for these ${group.bookings.length} bookings. This only records the payment; it does not send money.`)) return;
+          button.disabled = true;
+          try {
+            await api("/route-transfers/manual-settlements", { method: "POST", body: JSON.stringify({ ownerId: group.ownerId, bookingIds: group.bookings.map((item) => item.id), paymentIds: group.bookings.map((item) => item.paymentId), amountPaise: group.batchPaise, reference }) });
+            await loadManualSettlements();
+            await loadRouteTransfers();
+            showMessage("Manual settlement recorded.", true);
+          } catch (error) {
+            showMessage(`${error.message} If you already sent money, reconcile it before trying again.`);
+          } finally { button.disabled = false; }
+        });
+
         async function loadRouteTransfers() {
           const currentToken = state.token;
           const transfers = await api("/route-transfers");
@@ -461,8 +527,9 @@
           $("route-transfers").innerHTML = transfers.length ? transfers.map((item) => `
             <div class="card" style="margin-top:12px">
               <strong>${escapeHtml(item.kind)} · ${money(item.amountPaise / 100)} · ${escapeHtml(item.status)}</strong>
-              <div>Batch: ${escapeHtml(item.id)} · Razorpay transfer: ${escapeHtml(item.razorpayTransferId || "Not confirmed")}</div>
-              <div>Recipient account: ${escapeHtml(item.recipientAccountId || "Not available")}</div>
+              <div>Batch: ${escapeHtml(item.id)}${item.status === "MANUAL_SETTLED" ? " · Recorded manual payment" : ` · Razorpay transfer: ${escapeHtml(item.razorpayTransferId || "Not confirmed")}`}</div>
+              ${item.manualReference ? `<div>Manual payment reference: ${escapeHtml(item.manualReference)}</div>` : ""}
+              ${item.status === "MANUAL_SETTLED" ? "" : `<div>Recipient account: ${escapeHtml(item.recipientAccountId || "Not available")}</div>`}
               ${item.failure ? `<div class="notice">${escapeHtml(item.failure)}</div>` : ""}
               ${item.status === "HELD_UNAVAILABLE" ? `<button type="button" class="secondary route-retry-unavailable" data-id="${escapeHtml(item.id)}">Retry after account activation</button>` : ""}
               <details><summary>${item.items.length} booking(s)</summary>${item.items.map((row) => `<div>Booking ${escapeHtml(row.appointmentId)} · Payment ${escapeHtml(row.paymentId)} · ${money(row.amountPaise / 100)}</div>`).join("")}</details>
@@ -733,7 +800,15 @@
           renderQrCodes();
           renderPayoutReviews();
           renderNotifications();
-          await loadRouteActivity(true);
+          await loadManualSettlements();
+          try {
+            await loadRouteActivity(true);
+          } catch (error) {
+            if (!state.token) return;
+            $("route-reviews").textContent = `Linked-account reviews unavailable: ${error.message}`;
+            $("route-admin-status").textContent = "Linked-account details could not be loaded.";
+            showMessage(`Linked-account details could not be loaded: ${error.message}`);
+          }
           await loadRouteTransfers();
         }
 

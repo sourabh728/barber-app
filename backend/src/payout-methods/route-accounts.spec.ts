@@ -2,10 +2,15 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { UserRole } from '../../generated/prisma/enums';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
-import { SubmitRouteAccountDto } from './route-account.dto';
+import {
+  ManualSettlementDto,
+  SubmitRouteAccountDto,
+} from './route-account.dto';
 import { RouteAccountsController } from './route-accounts.controller';
 import { RouteTransfersController } from './route-transfers.controller';
 import { mostRecentSixPmIst } from './route-transfers.service';
@@ -53,6 +58,81 @@ describe('Route onboarding and scheduling', () => {
     expect(
       mostRecentSixPmIst(new Date('2026-12-15T00:00:00.000Z')).toISOString(),
     ).toBe('2026-12-14T12:30:00.000Z');
+  });
+
+  it('requires a reference and distinct booking and payment identifiers', () => {
+    const invalid = plainToInstance(ManualSettlementDto, {
+      ownerId: 'owner',
+      bookingIds: ['booking', 'booking'],
+      paymentIds: ['payment', 'payment'],
+      amountPaise: 100,
+      reference: '  ',
+    });
+    expect(validateSync(invalid).map((error) => error.property)).toEqual(
+      expect.arrayContaining(['bookingIds', 'paymentIds', 'reference']),
+    );
+  });
+
+  it('shows the full pending total and updates it after a settlement', () => {
+    const html = readFileSync(
+      join(process.cwd(), 'public', 'admin', 'index.html'),
+      'utf8',
+    );
+    const start = html.indexOf('function renderManualSettlements()');
+    const end = html.indexOf('async function loadManualSettlements()', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const groups = [10000, 20200, 30050, 40100, 50050].map(
+      (pendingPaise, index) => ({
+        ownerId: `owner${index}`,
+        ownerName: `Owner ${index}`,
+        pendingPaise,
+        bookingCount: index === 1 || index === 4 ? 2 : 1,
+        batchPaise: pendingPaise,
+        bookings: [],
+      }),
+    );
+    const state = {
+      manualSettlements: {
+        manualEnabled: true,
+        reviewCount: 0,
+        groups,
+        history: [],
+      },
+      routeReviews: [],
+    };
+    const elements: Record<string, { innerHTML: string }> = {
+      'manual-settlements': { innerHTML: '' },
+      'manual-settlement-history': { innerHTML: '' },
+    };
+    const render = () => {
+      runInNewContext(`${html.slice(start, end)}; renderManualSettlements();`, {
+        state,
+        $: (id: string) => elements[id],
+        escapeHtml: String,
+        money: (value: number) => `₹${value.toLocaleString('en-IN')}`,
+      });
+    };
+    render();
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Shop owners awaiting payment</div><div class="metric-value">5',
+    );
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Pending bookings</div><div class="metric-value">7',
+    );
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Total eligible pending</div><div class="metric-value">₹1,504',
+    );
+    groups.pop();
+    render();
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Total eligible pending</div><div class="metric-value">₹1,003.5',
+    );
+    groups.length = 0;
+    render();
+    expect(elements['manual-settlements'].innerHTML).toContain(
+      'Total eligible pending</div><div class="metric-value">₹0',
+    );
   });
 
   it('restricts account creation and transfer actions to administrators', () => {

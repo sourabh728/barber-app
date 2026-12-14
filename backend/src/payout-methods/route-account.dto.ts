@@ -1,12 +1,17 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  ArrayUnique,
   Equals,
+  IsArray,
   IsEmail,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -104,4 +109,40 @@ export class RejectRouteAccountDto extends RouteAccountRevisionDto {
 export class MatchRouteAccountDto extends RouteAccountRevisionDto {
   @Equals(true)
   nameMatched!: true;
+}
+
+export class ManualSettlementDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  ownerId!: string;
+
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(250)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(100, { each: true })
+  bookingIds!: string[];
+
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(250)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(100, { each: true })
+  paymentIds!: string[];
+
+  @IsInt()
+  @Min(1)
+  @Max(2_147_483_647)
+  amountPaise!: number;
+
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  reference!: string;
 }

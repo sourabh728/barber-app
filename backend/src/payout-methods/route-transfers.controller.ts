@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Header,
@@ -14,6 +15,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { RouteTransfersService } from './route-transfers.service';
+import { ManualSettlementDto } from './route-account.dto';
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 
@@ -27,6 +29,20 @@ export class RouteTransfersController {
   @Header('Cache-Control', 'no-store')
   list() {
     return this.service.list();
+  }
+
+  @Get('manual-settlements')
+  @Header('Cache-Control', 'no-store')
+  manualSettlements() {
+    return this.service.manualSettlements();
+  }
+
+  @Post('manual-settlements')
+  recordManualSettlement(
+    @Body() dto: ManualSettlementDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.recordManualSettlement(dto, req.user.userId);
   }
 
   @Post('run')

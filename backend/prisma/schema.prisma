@@ -65,6 +65,7 @@ model RouteTransfer {
   requestedById      String?
   cutoffAt           DateTime @db.Timestamptz(3)
   razorpayTransferId String?  @unique
+  manualReference    String?
   failure            String?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
