@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,10 +21,13 @@ import { isPlatformAdminUser } from "@/constants/platform-admin";
 import { useSession } from "@/context/session-provider";
 import type { AppColors } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
+import { useForegroundPolling } from "@/hooks/use-booking-status-polling";
 import {
   fetchMyBookings,
+  getCustomerBookingErrorMessage,
   type CustomerBooking,
 } from "@/services/customer-bookings-api";
+import { fetchPublicSettings } from "@/services/public-settings-api";
 import {
   fetchShops,
   fetchSuggestedShops,
@@ -33,6 +37,7 @@ import {
   type SuggestedShop,
 } from "@/services/shops-api";
 import { showAppAlert } from "@/utils/app-alert";
+import { nextBookingToPay } from "@/utils/booking-payment-prompt";
 
 const PAGE_SIZE = 20;
 
@@ -137,6 +142,12 @@ export function CustomerHomeScreen() {
   const [suggested, setSuggested] = useState<SuggestedShop[]>([]);
   const [acceptedReminder, setAcceptedReminder] =
     useState<CustomerBooking | null>(null);
+  const [bookingRefreshError, setBookingRefreshError] = useState("");
+  const shownPaymentPrompts = useRef(new Set<string>());
+
+  useEffect(() => {
+    shownPaymentPrompts.current.clear();
+  }, [user?.id]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -179,27 +190,59 @@ export function CustomerHomeScreen() {
     }
   }, []);
 
-  const loadAcceptedReminder = useCallback(async () => {
-    try {
+  const fetchHomeBookings = useCallback(
+    async (signal: AbortSignal) => {
+      if (!user?.id) throw new Error("Customer session is required.");
       const [confirmed, inProgress] = await Promise.all([
-        fetchMyBookings({ status: "CONFIRMED" }),
-        fetchMyBookings({ status: "IN_PROGRESS" }),
+        fetchMyBookings({ status: "CONFIRMED" }, signal),
+        fetchMyBookings({ status: "IN_PROGRESS" }, signal),
       ]);
-      setAcceptedReminder(
-        pickNextAcceptedReminder([...confirmed, ...inProgress]),
-      );
-    } catch {
-      // Home shops list should still work if history fetch fails.
-      setAcceptedReminder(null);
-    }
+      const booking = Platform.OS === "android"
+        ? nextBookingToPay(confirmed, shownPaymentPrompts.current)
+        : null;
+      const settings = booking ? await fetchPublicSettings(signal) : null;
+      return {
+        reminder: pickNextAcceptedReminder([...confirmed, ...inProgress]),
+        paymentBooking:
+          settings && settings.paymentMode !== "PAY_AT_SHOP" ? booking : null,
+      };
+    },
+    [user?.id],
+  );
+
+  const onHomeBookings = useCallback(
+    ({ reminder, paymentBooking }: {
+      reminder: CustomerBooking | null;
+      paymentBooking: CustomerBooking | null;
+    }) => {
+      setAcceptedReminder(reminder);
+      setBookingRefreshError("");
+      if (paymentBooking && !shownPaymentPrompts.current.has(paymentBooking.id)) {
+        shownPaymentPrompts.current.add(paymentBooking.id);
+        router.push(`/history/${paymentBooking.id}`);
+      }
+    },
+    [router],
+  );
+
+  const onHomeBookingsError = useCallback((error: unknown) => {
+    setBookingRefreshError(
+      `Could not refresh booking status: ${getCustomerBookingErrorMessage(error)} Retrying automatically.`,
+    );
   }, []);
+
+  useForegroundPolling(
+    Boolean(user && !isPlatformAdminUser(user)),
+    fetchHomeBookings,
+    onHomeBookings,
+    onHomeBookingsError,
+  );
 
   useFocusEffect(
     useCallback(() => {
       void loadShops();
       void loadSuggestions();
-      void loadAcceptedReminder();
-    }, [loadAcceptedReminder, loadShops, loadSuggestions]),
+    }, [loadShops, loadSuggestions]),
   );
 
   const firstName = customerFirstName(user?.name);
@@ -297,6 +340,12 @@ export function CustomerHomeScreen() {
           <View style={styles.header}>
             <Text style={styles.greeting}>Hello,</Text>
             <Text style={styles.customerName}>{firstName}</Text>
+
+            {bookingRefreshError ? (
+              <Text style={styles.bookingRefreshError} accessibilityLiveRegion="polite">
+                {bookingRefreshError}
+              </Text>
+            ) : null}
 
             {acceptedReminder ? (
               <View style={styles.reminderCard}>
@@ -544,7 +593,6 @@ export function CustomerHomeScreen() {
         onRefresh={() => {
           void loadShops();
           void loadSuggestions();
-          void loadAcceptedReminder();
         }}
       />
 
@@ -705,6 +753,11 @@ function createStyles(colors: AppColors) {
     fontWeight: "800",
     color: colors.text,
     marginTop: 0,
+    marginBottom: 12,
+  },
+
+  bookingRefreshError: {
+    color: "#B91C1C",
     marginBottom: 12,
   },
 

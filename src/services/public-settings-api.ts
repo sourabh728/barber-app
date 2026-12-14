@@ -24,8 +24,8 @@ export type PublicAppSettings = {
   payoutIfsc: string | null;
 };
 
-export async function fetchPublicSettings() {
-  const response = await api.get<PublicAppSettings>("/settings/public");
+export async function fetchPublicSettings(signal?: AbortSignal) {
+  const response = await api.get<PublicAppSettings>("/settings/public", { signal });
   return response.data;
 }
 
