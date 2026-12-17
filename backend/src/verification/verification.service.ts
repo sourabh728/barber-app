@@ -174,8 +174,21 @@ export class VerificationService {
     }
 
     const now = new Date();
-    const [arrival] = await this.prisma.$transaction([
-      this.prisma.appointmentArrival.create({
+    const arrival = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.appointment.updateMany({
+        where: {
+          id: appointment.id,
+          status: AppointmentStatus.CONFIRMED,
+          arrivedAt: null,
+        },
+        data: { arrivedAt: now },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException(
+          'This booking changed before check-in. Refresh and try again.',
+        );
+      }
+      return tx.appointmentArrival.create({
         data: {
           appointmentId: appointment.id,
           customerId,
@@ -183,12 +196,8 @@ export class VerificationService {
           arrivedAt: now,
           status: 'VERIFIED',
         },
-      }),
-      this.prisma.appointment.update({
-        where: { id: appointment.id },
-        data: { arrivedAt: now },
-      }),
-    ]);
+      });
+    });
 
     await this.notificationsService.create({
       userId: shop.ownerId,
@@ -241,14 +250,26 @@ export class VerificationService {
     }
 
     const issued = issueServiceStartQr(appointment.id);
-    await this.prisma.appointment.update({
-      where: { id: appointment.id },
+    const result = await this.prisma.appointment.updateMany({
+      where: {
+        id: appointment.id,
+        status: {
+          in: [AppointmentStatus.CONFIRMED, AppointmentStatus.IN_PROGRESS],
+        },
+        arrivedAt: { not: null },
+        actualStartAt: null,
+      },
       data: {
         serviceStartQrJti: issued.jti,
         serviceStartQrExpiresAt: issued.expiresAt,
         serviceStartQrConsumedAt: null,
       },
     });
+    if (result.count !== 1) {
+      throw new ConflictException(
+        'This booking changed before the service QR was created.',
+      );
+    }
 
     return {
       appointmentId: appointment.id,
@@ -317,15 +338,32 @@ export class VerificationService {
     }
 
     const now = new Date();
-    const updated = await this.prisma.appointment.update({
-      where: { id: appointment.id },
-      data: {
-        actualStartAt: now,
-        serviceStartQrConsumedAt: now,
-        status: AppointmentStatus.IN_PROGRESS,
-        serviceStartQrJti: null,
-        serviceStartQrExpiresAt: null,
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.appointment.updateMany({
+        where: {
+          id: appointment.id,
+          status: appointment.status,
+          arrivedAt: { not: null },
+          actualStartAt: null,
+          serviceStartQrConsumedAt: null,
+          serviceStartQrJti: parsed.jti,
+        },
+        data: {
+          actualStartAt: now,
+          serviceStartQrConsumedAt: now,
+          status: AppointmentStatus.IN_PROGRESS,
+          serviceStartQrJti: null,
+          serviceStartQrExpiresAt: null,
+        },
+      });
+      if (result.count !== 1) {
+        throw new ConflictException(
+          'This booking changed before service started.',
+        );
+      }
+      return tx.appointment.findUniqueOrThrow({
+        where: { id: appointment.id },
+      });
     });
 
     if (appointment.customerId) {

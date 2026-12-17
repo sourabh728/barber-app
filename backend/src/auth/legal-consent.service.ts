@@ -6,7 +6,7 @@ import {
 import { UserRole } from '../../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 
-const VERSION = '2026-12-17';
+const VERSION = '2026-12-17-cancellation';
 const PRIVACY_URL = 'https://sites.google.com/view/trimshimprivacy/home';
 const CUSTOMER_TERMS = [
   {
@@ -20,6 +20,10 @@ const CUSTOMER_TERMS = [
   {
     title: 'No-show and refunds',
     body: 'If you do not arrive on time, the advance is non-refundable. If the shop cancels, a refund or rescheduling is available. Refunds are processed manually within 5–7 working days to the original payment method.',
+  },
+  {
+    title: 'Cancellation policy',
+    body: 'For bookings made after agreeing to this policy, the penalty on the paid advance is 5% at least 3 hours before the slot, 7% from 2 to under 3 hours, 10% from 1 to under 2 hours, 15% within the final hour, and 50% after the slot starts until it ends if service has not started. Payment fees are non-refundable. Half the penalty goes to the shop and half to Trimshim; an indivisible paise goes to Trimshim. Unpaid requests have no penalty.',
   },
   {
     title: 'Shop responsibility',
@@ -42,6 +46,10 @@ const BARBER_TERMS = [
   {
     title: 'Payouts and rules',
     body: 'Follow the rules for UPI advances and settlements and use the app correctly.',
+  },
+  {
+    title: 'Cancellation policy',
+    body: 'For bookings made after the customer agrees to the cancellation policy, the shop receives half the applicable cancellation penalty on the paid advance. Refunds and shop payments are processed manually.',
   },
   {
     title: 'Privacy and law',
@@ -71,13 +79,10 @@ export class LegalConsentService {
   async status(userId: string) {
     const document = await this.document(userId);
     if (!document) return { required: false };
-    const consent = await this.prisma.legalConsent.findUnique({
+    const consent = await this.prisma.legalConsent.findFirst({
       where: {
-        userId_role_version: {
-          userId,
-          role: document.role,
-          version: document.version,
-        },
+        userId,
+        role: document.role,
       },
       select: { id: true },
     });

@@ -169,6 +169,54 @@ describe('Route onboarding and scheduling', () => {
     );
   });
 
+  it('shows cancellation refund and shop share for manual processing', async () => {
+    const html = readFileSync(
+      join(process.cwd(), 'public', 'admin', 'index.html'),
+      'utf8',
+    );
+    const start = html.indexOf('async function loadCancellationSettlements()');
+    const end = html.indexOf('$("refresh-cancellation-settlements")', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const element = { innerHTML: '' };
+    const result = runInNewContext(
+      `${html.slice(start, end)}; loadCancellationSettlements();`,
+      {
+        state: { token: 'token', payoutReviews: [], routeReviews: [] },
+        api: () =>
+          Promise.resolve({
+            pending: [
+              {
+                id: 's1',
+                shopName: 'Shop',
+                appointmentId: 'b1',
+                paymentId: 'p1',
+                ownerId: 'o1',
+                cancelledAt: '2026-12-17T00:00:00Z',
+                advancePaise: 10000,
+                feesPaise: 600,
+                penaltyPercent: 5,
+                refundPaise: 9500,
+                barberPaise: 250,
+                platformPaise: 250,
+                refundRecordedAt: null,
+                barberRecordedAt: null,
+              },
+            ],
+            history: [],
+          }),
+        $: () => element,
+        escapeHtml: String,
+        money: (value: number) => `₹${value}`,
+      },
+    ) as Promise<void>;
+    await result;
+    expect(element.innerHTML).toContain('Customer refund: ₹95');
+    expect(element.innerHTML).toContain('Shop share: ₹2.5');
+    expect(element.innerHTML).toContain('Record customer refund');
+    expect(element.innerHTML).toContain('Record shop payment');
+  });
+
   it('restricts account creation and transfer actions to administrators', () => {
     const submit: unknown = Reflect.get(
       RouteAccountsController.prototype,

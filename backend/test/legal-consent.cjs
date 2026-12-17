@@ -18,15 +18,19 @@ async function main() {
     `);
     await db.exec(readFileSync(join(process.cwd(), 'prisma', 'migrations', '20261217100000_onboarding_legal_consent', 'migration.sql'), 'utf8'));
     await db.exec(`
-      INSERT INTO "User" (id, role) VALUES ('customer', 'CUSTOMER'), ('barber', 'BARBER'), ('admin', 'ADMIN');
+      INSERT INTO "User" (id, role) VALUES ('customer', 'CUSTOMER'), ('barber', 'BARBER'), ('admin', 'ADMIN'), ('prior', 'CUSTOMER');
     `);
     await server.start();
     process.env.DATABASE_URL = `postgresql://test:test@${server.getServerConn()}/test`;
     prisma = new PrismaService();
     const service = new LegalConsentService(prisma);
+    await prisma.legalConsent.create({ data: {
+      userId: 'prior', role: 'CUSTOMER', version: 'prior-version', termsSnapshot: [], privacyUrl: 'https://example.com'
+    } });
 
     assert.deepEqual(await service.status('existing'), { required: false });
     assert.deepEqual(await service.status('admin'), { required: false });
+    assert.deepEqual(await service.status('prior'), { required: false });
     const customer = await service.status('customer');
     const barber = await service.status('barber');
     assert.equal(customer.required, true);
@@ -47,7 +51,7 @@ async function main() {
     assert.equal(saved[0].role, 'CUSTOMER');
     assert.ok(saved[0].acceptedAt instanceof Date);
     await db.exec(`DELETE FROM "User" WHERE id = 'customer'`);
-    assert.equal(await prisma.legalConsent.count(), 0);
+    assert.equal(await prisma.legalConsent.count({ where: { userId: 'customer' } }), 0);
   } finally {
     if (prisma) await prisma.$disconnect();
     await server.stop().catch(() => {});

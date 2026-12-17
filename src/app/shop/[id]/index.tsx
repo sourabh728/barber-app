@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookForSomeoneDialog } from "@/components/book-for-someone-dialog";
 import { BookingSuccessDialog } from "@/components/booking-success-dialog";
 import { isPlatformAdminUser } from "@/constants/platform-admin";
+import { CANCELLATION_POLICY_TEXT, CANCELLATION_POLICY_VERSION } from "@/constants/cancellation-policy";
 import { useSession } from "@/context/session-provider";
 import {
     createCustomerBooking,
@@ -488,6 +489,7 @@ export default function ShopBookAppointmentScreen() {
     setConfirming(true);
     try {
       const payload: CreateCustomerBookingPayload = {
+        cancellationPolicyVersion: CANCELLATION_POLICY_VERSION,
         serviceName: selectedServices.map((service) => service.name).join(" + "),
         serviceIds: selectedServices.map((service) => service.id),
         staffId: prefersAnyStaff ? null : selectedStaffId,
@@ -1065,6 +1067,9 @@ export default function ShopBookAppointmentScreen() {
                   </Text>
                 </>
               ) : null}
+              <Text style={[styles.reviewLabel, styles.reviewSpacer]}>Cancellation policy</Text>
+              <Text style={styles.reviewValue}>{CANCELLATION_POLICY_TEXT}</Text>
+              <Text style={styles.bookedAs}>By confirming, you agree to this cancellation policy.</Text>
 
               {user?.name ? (
                 <Text style={styles.bookedAs}>Booking as {user.name}</Text>

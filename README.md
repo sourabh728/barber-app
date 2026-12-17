@@ -119,7 +119,17 @@ New customer and barber accounts must accept their role-specific onboarding
 terms on first reaching home. Consent is stored server-side with the role,
 version, displayed terms, privacy policy URL, and acceptance time. Existing
 accounts are exempt. Apply the legal consent migration before deploying the
-backend and app; update the version whenever the onboarding terms change.
+backend and app; update the version whenever the onboarding terms change. Prior
+consents remain recorded and are not requested again solely due to a version
+change.
+
+The cancellation policy applies only to bookings made through a client that
+displays and accepts it; older bookings and clients retain the previous policy.
+Apply the cancellation migration and deploy the backend before the app update.
+Refunds and shop penalty shares are manual: reconcile payment/refund history
+and shop details before sending money, then record each payment in the admin
+web cancellation settlements panel. This panel does not transfer funds. Payment
+captured after an unpaid customer cancellation is queued for a full refund.
 
 After manual UPI approval, administrators can assign or change a shop QR from
 the payment review page. Replaced shop QR codes remain valid. Apply the

@@ -4,6 +4,7 @@ import {
   ArrayUnique,
   IsDateString,
   IsInt,
+  IsIn,
   IsArray,
   IsNotEmpty,
   IsOptional,
@@ -13,11 +14,16 @@ import {
 } from 'class-validator';
 
 import { MIN_BOOKING_PRICE_INR } from './create-appointment.dto';
+import { CANCELLATION_POLICY_VERSION } from '../../customers/cancellation-policy';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Customer self-service booking request. Always created as PENDING. */
 export class CreateCustomerAppointmentDto {
+  @IsOptional()
+  @IsIn([CANCELLATION_POLICY_VERSION])
+  cancellationPolicyVersion?: string;
+
   @IsString()
   @IsNotEmpty()
   serviceName!: string;

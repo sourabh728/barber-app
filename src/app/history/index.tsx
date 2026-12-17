@@ -156,7 +156,7 @@ export default function CustomerHistoryScreen() {
             >
               <Ionicons name="arrow-back" size={20} color="#fff" />
             </TouchableOpacity>
-            <Text style={styles.heading}>History</Text>
+            <Text style={styles.heading}>My Bookings</Text>
             <View style={styles.headerSpacer} />
           </View>
 
@@ -194,10 +194,9 @@ export default function CustomerHistoryScreen() {
               </Text>
 
               {bookings.map((booking) => {
-                const meta = statusMeta(
-                  booking.status,
-                  colors.textSecondary,
-                );
+                const meta = booking.status === "CONFIRMED" && booking.arrivedAt
+                  ? { label: "Checked in", color: "#4ADE80" }
+                  : statusMeta(booking.status, colors.textSecondary);
                 return (
                   <TouchableOpacity
                     key={booking.id}

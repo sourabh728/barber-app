@@ -16,6 +16,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { RouteTransfersService } from './route-transfers.service';
 import { ManualSettlementDto } from './route-account.dto';
+import { CancellationSettlementDto } from './cancellation-settlement.dto';
 
 type AuthenticatedRequest = Request & { user: AuthenticatedUser };
 
@@ -43,6 +44,21 @@ export class RouteTransfersController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.service.recordManualSettlement(dto, req.user.userId);
+  }
+
+  @Get('cancellation-settlements')
+  @Header('Cache-Control', 'no-store')
+  cancellationSettlements() {
+    return this.service.cancellationSettlements();
+  }
+
+  @Post('cancellation-settlements/:id')
+  recordCancellationSettlement(
+    @Param('id') id: string,
+    @Body() dto: CancellationSettlementDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.service.recordCancellationSettlement(id, dto, req.user.userId);
   }
 
   @Post('run')

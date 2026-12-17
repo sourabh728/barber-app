@@ -1,5 +1,6 @@
 import {
   Controller,
+  Body,
   Get,
   Param,
   Patch,
@@ -13,6 +14,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { ListCustomerAppointmentsQueryDto } from './dto/list-customer-appointments.query.dto';
 import { CustomerService } from './customer.service';
+import { CancelAppointmentDto } from './dto/cancel-appointment.dto';
 
 type AuthenticatedRequest = Request & {
   user: AuthenticatedUser;
@@ -57,16 +59,29 @@ export class CustomerController {
     );
   }
 
-  /** Customer cancels their booking → CANCELLED. */
+  @Get('me/appointments/:id/cancellation-quote')
+  @UseGuards(JwtAuthGuard)
+  cancellationQuote(
+    @Param('id') appointmentId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.customerService.getCancellationQuote(
+      req.user.userId,
+      appointmentId,
+    );
+  }
+
   @Patch('me/appointments/:id/cancel')
   @UseGuards(JwtAuthGuard)
   cancelMyAppointment(
     @Param('id') appointmentId: string,
     @Req() req: AuthenticatedRequest,
+    @Body() dto: CancelAppointmentDto,
   ) {
     return this.customerService.cancelMyAppointment(
       req.user.userId,
       appointmentId,
+      dto,
     );
   }
 }

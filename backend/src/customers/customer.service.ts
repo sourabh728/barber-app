@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +12,11 @@ import {
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { pointsToNumber, roundPoints } from '../verification/scoring';
+import {
+  calculateCancellation,
+  CANCELLATION_POLICY_VERSION,
+} from './cancellation-policy';
+import { CancelAppointmentDto } from './dto/cancel-appointment.dto';
 
 function formatDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -70,6 +76,7 @@ function serializeCustomerAppointment(appointment: CustomerAppointmentRecord) {
     proposedStartTime: appointment.proposedStartTime,
     proposedEndTime: appointment.proposedEndTime,
     cancelReason: appointment.cancelReason ?? null,
+    arrivedAt: appointment.arrivedAt?.toISOString() ?? null,
     approvalRemainingMs:
       appointment.status === AppointmentStatus.PENDING &&
       appointment.customerId !== null &&
@@ -128,10 +135,7 @@ export class CustomerService {
     }
 
     return {
-      OR: [
-        { customerId: user.id },
-        { customerId: null, customerPhone: phone },
-      ],
+      OR: [{ customerId: user.id }, { customerId: null, customerPhone: phone }],
     };
   }
 
@@ -148,11 +152,7 @@ export class CustomerService {
         shop: { select: { id: true, name: true } },
         staff: { select: { id: true, name: true } },
       },
-      orderBy: [
-        { date: 'desc' },
-        { startTime: 'desc' },
-        { createdAt: 'desc' },
-      ],
+      orderBy: [{ date: 'desc' }, { startTime: 'desc' }, { createdAt: 'desc' }],
     });
 
     return appointments.map(serializeCustomerAppointment);
@@ -184,7 +184,9 @@ export class CustomerService {
       completedBookings,
       totalBookings,
       /** Sum of booking scores (base + punctuality) from completed/scored visits. */
-      totalPoints: roundPoints(pointsToNumber(pointsAgg._sum.bookingScore) ?? 0),
+      totalPoints: roundPoints(
+        pointsToNumber(pointsAgg._sum.bookingScore) ?? 0,
+      ),
       scoredBookings: pointsAgg._count._all,
     };
   }
@@ -211,8 +213,10 @@ export class CustomerService {
     return serializeCustomerAppointment(appointment);
   }
 
-  /** Customer cancels their own booking (PENDING or CONFIRMED only). */
-  async cancelMyAppointment(userId: string, appointmentId: string) {
+  private async getCancellableAppointment(
+    userId: string,
+    appointmentId: string,
+  ) {
     const owned = await this.buildOwnedAppointmentsFilter(userId);
 
     const existing = await this.prisma.appointment.findFirst({
@@ -236,16 +240,157 @@ export class CustomerService {
       );
     }
 
-    const appointment = await this.prisma.appointment.update({
-      where: { id: existing.id },
-      data: {
-        status: AppointmentStatus.CANCELLED,
-        customerId: existing.customerId ?? userId,
-      },
-      include: {
-        shop: { select: { id: true, name: true } },
-        staff: { select: { id: true, name: true } },
-      },
+    if (existing.actualStartAt) {
+      throw new BadRequestException(
+        'The service has started and cannot be cancelled.',
+      );
+    }
+    return existing;
+  }
+
+  private cancellationQuote(
+    existing: Awaited<ReturnType<CustomerService['getCancellableAppointment']>>,
+    now: Date,
+  ) {
+    if (!existing.cancellationPolicyVersion) {
+      return {
+        policyVersion: null,
+        paid: existing.paymentStatus === AppointmentPaymentStatus.PAID,
+        quote: null,
+      };
+    }
+    if (existing.cancellationPolicyVersion !== CANCELLATION_POLICY_VERSION) {
+      throw new ConflictException(
+        'This cancellation policy is unavailable. Please contact support.',
+      );
+    }
+    const paid = existing.paymentStatus === AppointmentPaymentStatus.PAID;
+    if (!paid) {
+      calculateCancellation(
+        existing.date,
+        existing.startTime,
+        existing.endTime,
+        0,
+        0,
+        now,
+      );
+      return {
+        policyVersion: CANCELLATION_POLICY_VERSION,
+        paid: false,
+        quote: null,
+      };
+    }
+    const advance = existing.paymentAdvancePaise;
+    const platformFee = existing.paymentPlatformFeePaise;
+    const gatewayFee = existing.paymentGatewayFeePaise;
+    if (
+      advance === null ||
+      advance <= 0 ||
+      platformFee === null ||
+      gatewayFee === null ||
+      platformFee < 0 ||
+      gatewayFee < 0 ||
+      !existing.razorpayPaymentId ||
+      existing.paymentAmountPaise !== advance + platformFee + gatewayFee
+    ) {
+      throw new BadRequestException(
+        'Payment details need manual review. Contact support before cancelling.',
+      );
+    }
+    return {
+      policyVersion: CANCELLATION_POLICY_VERSION,
+      paid: true,
+      quote: calculateCancellation(
+        existing.date,
+        existing.startTime,
+        existing.endTime,
+        advance,
+        platformFee + gatewayFee,
+        now,
+      ),
+    };
+  }
+
+  async getCancellationQuote(userId: string, appointmentId: string) {
+    const existing = await this.getCancellableAppointment(
+      userId,
+      appointmentId,
+    );
+    return this.cancellationQuote(existing, new Date());
+  }
+
+  async cancelMyAppointment(
+    userId: string,
+    appointmentId: string,
+    expected?: CancelAppointmentDto,
+  ) {
+    const existing = await this.getCancellableAppointment(
+      userId,
+      appointmentId,
+    );
+    const now = new Date();
+    const result = this.cancellationQuote(existing, now);
+    if (
+      result.quote &&
+      (result.quote.penaltyPercent !== expected?.expectedPenaltyPercent ||
+        result.quote.advancePaise !== expected?.expectedAdvancePaise ||
+        result.quote.feesPaise !== expected?.expectedFeesPaise ||
+        result.quote.refundPaise !== expected?.expectedRefundPaise)
+    ) {
+      throw new ConflictException(
+        'Cancellation charges changed. Review the updated quote before confirming.',
+      );
+    }
+
+    const appointment = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.appointment.updateMany({
+        where: {
+          id: existing.id,
+          status: existing.status,
+          updatedAt: existing.updatedAt,
+          paymentStatus: existing.paymentStatus,
+          razorpayPaymentId: existing.razorpayPaymentId,
+          date: existing.date,
+          startTime: existing.startTime,
+          endTime: existing.endTime,
+          cancellationPolicyVersion: existing.cancellationPolicyVersion,
+          actualStartAt: null,
+        },
+        data: {
+          status: AppointmentStatus.CANCELLED,
+          customerId: existing.customerId ?? userId,
+          cancelReason: 'Cancelled by customer',
+          customerCancelledAt: now,
+          proposedDate: null,
+          proposedStartTime: null,
+          proposedEndTime: null,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException(
+          'This booking changed. Refresh and review it before cancelling.',
+        );
+      }
+      if (result.quote && existing.razorpayPaymentId) {
+        await tx.cancellationSettlement.create({
+          data: {
+            appointmentId: existing.id,
+            paymentId: existing.razorpayPaymentId,
+            shopName: existing.shop.name,
+            ownerId: existing.shop.ownerId,
+            policyVersion: CANCELLATION_POLICY_VERSION,
+            cancelledAt: now,
+            ...result.quote,
+          },
+        });
+      }
+      return tx.appointment.findUniqueOrThrow({
+        where: { id: existing.id },
+        include: {
+          shop: { select: { id: true, name: true } },
+          staff: { select: { id: true, name: true } },
+        },
+      });
     });
 
     await this.notificationsService.create({

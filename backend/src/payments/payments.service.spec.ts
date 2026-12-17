@@ -196,6 +196,7 @@ describe('PaymentsService', () => {
     status?: AppointmentStatus;
     advance?: number;
     fee?: number;
+    cancelledByCustomer?: boolean;
   }) {
     const state = {
       id: 'appointment-1',
@@ -209,6 +210,16 @@ describe('PaymentsService', () => {
       serviceName: 'Haircut',
       paymentAdvancePaise: options?.advance ?? 5000,
       paymentPlatformFeePaise: options?.fee ?? 200,
+      paymentGatewayFeePaise: 123,
+      cancelReason: options?.cancelledByCustomer
+        ? 'Cancelled by customer'
+        : null,
+      cancellationPolicyVersion: options?.cancelledByCustomer
+        ? '2026-12-17'
+        : null,
+      customerCancelledAt: options?.cancelledByCustomer
+        ? new Date('2026-12-17T03:30:00Z')
+        : null,
       shop: { ownerId: 'shop-owner', name: 'Shop' },
     };
     const notificationCreate = jest
@@ -218,6 +229,23 @@ describe('PaymentsService', () => {
       >()
       .mockResolvedValue({});
     const tx = {
+      cancellationSettlement: {
+        create: jest
+          .fn<
+            Promise<object>,
+            [
+              {
+                data: {
+                  refundPaise: number;
+                  penaltyPercent: number;
+                  barberPaise: number;
+                  platformPaise: number;
+                };
+              },
+            ]
+          >()
+          .mockResolvedValue({}),
+      },
       appointment: {
         updateMany: jest.fn().mockImplementation(() => {
           if (state.paymentStatus === AppointmentPaymentStatus.PAID) {
@@ -263,6 +291,7 @@ describe('PaymentsService', () => {
       state,
       notificationCreate,
       sendPushToUser,
+      cancellationSettlement: tx.cancellationSettlement.create,
       service: new PaymentsService(prisma, config, notifications),
     };
   }
@@ -426,12 +455,29 @@ describe('PaymentsService', () => {
     const { service, state, notificationCreate } = paymentHarness({
       status: AppointmentStatus.CANCELLED,
     });
+
     mockPayment('captured');
     state.razorpayPaymentId = 'pay_test123';
     await service.refreshAppointmentPayment('customer-1', 'appointment-1');
     expect(notificationCreate.mock.calls[0]?.[0].data.body).toContain(
       'refund manually',
     );
+  });
+
+  it('queues the entire late-captured payment for refund without a penalty', async () => {
+    const { service, state, cancellationSettlement } = paymentHarness({
+      status: AppointmentStatus.CANCELLED,
+      cancelledByCustomer: true,
+    });
+    mockPayment('captured');
+    state.razorpayPaymentId = 'pay_test123';
+    await service.refreshAppointmentPayment('customer-1', 'appointment-1');
+    expect(cancellationSettlement.mock.calls[0]?.[0].data).toMatchObject({
+      refundPaise: 5323,
+      penaltyPercent: 0,
+      barberPaise: 0,
+      platformPaise: 0,
+    });
   });
 
   it('does not record a refunded or mismatched payment as successful', async () => {

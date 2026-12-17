@@ -68,6 +68,7 @@ export async function fetchMyBookingStats() {
 }
 
 export type CreateCustomerBookingPayload = {
+  cancellationPolicyVersion?: string;
   serviceName: string;
   serviceIds: string[];
   /** Omit / null = Any available barber. */
@@ -120,9 +121,35 @@ export async function createCustomerBooking(
   return response.data;
 }
 
-export async function cancelMyBooking(appointmentId: string) {
+export type CancellationQuote = {
+  policyVersion: string | null;
+  paid: boolean;
+  quote: {
+    penaltyPercent: number;
+    advancePaise: number;
+    feesPaise: number;
+    refundPaise: number;
+    barberPaise: number;
+    platformPaise: number;
+  } | null;
+};
+
+export async function fetchCancellationQuote(appointmentId: string) {
+  const response = await api.get<CancellationQuote>(
+    `/customers/me/appointments/${appointmentId}/cancellation-quote`,
+  );
+  return response.data;
+}
+
+export async function cancelMyBooking(appointmentId: string, quote?: CancellationQuote["quote"]) {
   const response = await api.patch<CustomerBooking>(
     `/customers/me/appointments/${appointmentId}/cancel`,
+    quote ? {
+      expectedPenaltyPercent: quote.penaltyPercent,
+      expectedAdvancePaise: quote.advancePaise,
+      expectedFeesPaise: quote.feesPaise,
+      expectedRefundPaise: quote.refundPaise,
+    } : {},
   );
   return response.data;
 }

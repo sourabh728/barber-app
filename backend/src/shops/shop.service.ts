@@ -2171,6 +2171,7 @@ export class ShopService {
         serviceName: canonicalServiceName,
         staffId,
         priceInr: canonicalPriceInr,
+        cancellationPolicyVersion: dto.cancellationPolicyVersion ?? null,
         status,
         date,
         startTime: dto.startTime,
@@ -2218,10 +2219,24 @@ export class ShopService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<
-        { status: AppointmentStatus; updatedAt: Date; cancelReason: string | null }[]
-      >`SELECT "status", "updatedAt", "cancelReason"
+        {
+          status: AppointmentStatus;
+          updatedAt: Date;
+          cancelReason: string | null;
+          cancellationPolicyVersion: string | null;
+        }[]
+      >`SELECT "status", "updatedAt", "cancelReason", "cancellationPolicyVersion"
         FROM "Appointment" WHERE id = ${existing.id} FOR UPDATE`;
       const row = rows[0];
+      if (
+        row?.status === AppointmentStatus.CANCELLED &&
+        row.cancelReason === 'Cancelled by customer' &&
+        row.cancellationPolicyVersion
+      ) {
+        throw new ConflictException(
+          'This cancelled booking cannot be reopened or edited.',
+        );
+      }
       const deadline = await tx.$queryRaw<{ expired: boolean }[]>`
         SELECT ("status" = 'PENDING' AND "customerId" IS NOT NULL AND "isWalkIn" = false
            AND "proposedStartTime" IS NULL AND "createdAt" <=
@@ -2511,6 +2526,13 @@ export class ShopService {
     }
 
     if (
+      existing.status !== AppointmentStatus.PENDING &&
+      existing.status !== AppointmentStatus.CONFIRMED
+    ) {
+      throw new ConflictException('This booking is no longer active.');
+    }
+
+    if (
       !existing.proposedStartTime ||
       !existing.proposedEndTime ||
       !existing.proposedDate
@@ -2547,15 +2569,11 @@ export class ShopService {
           : {};
     }
 
-    const appointment = await this.prisma.appointment.update({
-      where: { id: existing.id },
-      data: {
-        ...data,
-        proposedDate: null,
-        proposedStartTime: null,
-        proposedEndTime: null,
-      },
-      include: { staff: { select: { id: true, name: true } } },
+    const appointment = await this.updateAppointmentIfCurrent(existing, {
+      ...data,
+      proposedDate: null,
+      proposedStartTime: null,
+      proposedEndTime: null,
     });
 
     const when = `${existing.proposedStartTime}–${existing.proposedEndTime} on ${formatDateOnly(existing.proposedDate)}`;

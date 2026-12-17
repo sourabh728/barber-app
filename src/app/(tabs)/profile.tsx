@@ -395,7 +395,7 @@ export default function Profile() {
               colors={colors}
               styles={styles}
               icon={<Ionicons name="time" size={22} color="#EA580C" />}
-              title="History"
+              title="My Bookings"
               onPress={() => {
                 router.push("/history");
               }}

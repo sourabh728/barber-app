@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { CANCELLATION_POLICY_TEXT } from "@/constants/cancellation-policy";
 
 export default function TermsOfServiceScreen() {
   const router = useRouter();
@@ -26,7 +27,7 @@ export default function TermsOfServiceScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.brand}>Trimshim</Text>
-        <Text style={styles.updated}>Last updated: 28 September 2026</Text>
+        <Text style={styles.updated}>Last updated: 17 December 2026</Text>
 
         <Text style={styles.paragraph}>
           By using Trimshim, you agree to these Terms of Service. If you do
@@ -63,6 +64,7 @@ export default function TermsOfServiceScreen() {
           • Prices are set by shops. Payment requirements and applicable fees
           are shown before booking and payment.
         </Text>
+        <Text style={styles.bullet}>• {CANCELLATION_POLICY_TEXT} This applies to bookings made after agreeing to the policy.</Text>
 
         <Text style={styles.heading}>4. Acceptable use</Text>
         <Text style={styles.paragraph}>You agree not to:</Text>

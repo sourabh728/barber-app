@@ -528,10 +528,14 @@ export class PaymentsService {
         where: { id: appointmentId },
         select: {
           status: true,
+          cancelReason: true,
+          cancellationPolicyVersion: true,
+          customerCancelledAt: true,
           customerName: true,
           serviceName: true,
           paymentAdvancePaise: true,
           paymentPlatformFeePaise: true,
+          paymentGatewayFeePaise: true,
           shop: { select: { ownerId: true, name: true } },
         },
       });
@@ -539,6 +543,40 @@ export class PaymentsService {
         appointment.status === AppointmentStatus.CANCELLED ||
         appointment.status === AppointmentStatus.REJECTED;
       const advance = appointment.paymentAdvancePaise;
+      if (
+        appointment.status === AppointmentStatus.CANCELLED &&
+        appointment.cancelReason === 'Cancelled by customer' &&
+        appointment.cancellationPolicyVersion !== null &&
+        appointment.customerCancelledAt !== null &&
+        advance !== null &&
+        appointment.paymentPlatformFeePaise !== null &&
+        appointment.paymentGatewayFeePaise !== null &&
+        advance +
+          appointment.paymentPlatformFeePaise +
+          appointment.paymentGatewayFeePaise ===
+          amount
+      ) {
+        await tx.cancellationSettlement.create({
+          data: {
+            appointmentId,
+            paymentId,
+            shopName: appointment.shop.name,
+            ownerId: appointment.shop.ownerId,
+            policyVersion: appointment.cancellationPolicyVersion,
+            cancelledAt: appointment.customerCancelledAt,
+            penaltyPercent: 0,
+            advancePaise: advance,
+            feesPaise:
+              appointment.paymentPlatformFeePaise +
+              appointment.paymentGatewayFeePaise,
+            refundPaise: amount,
+            barberPaise: 0,
+            platformPaise: 0,
+            barberReference: 'No payment due',
+            barberRecordedAt: new Date(),
+          },
+        });
+      }
       // The order snapshots a fee based on the original service price.
       const originalTotal =
         appointment.paymentPlatformFeePaise === null ||

@@ -29,12 +29,14 @@ import {
     cancelMyBooking,
     createAppointmentPaymentOrder,
     fetchAppointmentPaymentQuote,
+    fetchCancellationQuote,
     fetchMyBooking,
     getCustomerBookingErrorMessage,
     refreshAppointmentPaymentStatus,
     respondToSlotSuggestion,
     verifyAppointmentPayment,
     type CustomerBooking,
+    type CancellationQuote,
 } from "@/services/customer-bookings-api";
 import { formatPaise, type PaymentBreakdown } from "@/services/payment-breakdown";
 import {
@@ -196,6 +198,7 @@ export default function BookingRequestDetailScreen() {
   const [paymentRefreshError, setPaymentRefreshError] = useState("");
   const [responding, setResponding] = useState(false);
   const [cancelDialogVisible, setCancelDialogVisible] = useState(false);
+  const [cancellationQuote, setCancellationQuote] = useState<CancellationQuote | null>(null);
   const [verification, setVerification] = useState<BookingVerification | null>(
     null,
   );
@@ -355,18 +358,21 @@ export default function BookingRequestDetailScreen() {
     if (!booking || cancelling) return;
     setCancelling(true);
     try {
-      const updated = await cancelMyBooking(booking.id);
+      const updated = await cancelMyBooking(booking.id, cancellationQuote?.quote);
       setBooking(updated);
       setCancelDialogVisible(false);
       if (booking.paymentStatus === "PAID") {
         showAppAlert(
           "Booking cancelled",
-          "The Razorpay advance was paid. The shop/admin will process any refund manually.",
+          cancellationQuote?.quote
+            ? `Your refund of ${formatPaise(cancellationQuote.quote.refundPaise)} will be processed manually within 5–7 working days.`
+            : "The shop/admin will process any refund manually.",
           undefined,
           "info",
         );
       }
     } catch (error) {
+      setCancelDialogVisible(false);
       showAppAlert("Could not cancel", getCustomerBookingErrorMessage(error));
     } finally {
       setCancelling(false);
@@ -418,9 +424,17 @@ export default function BookingRequestDetailScreen() {
     }
   };
 
-  const openCancelDialog = () => {
+  const openCancelDialog = async () => {
     if (!booking || cancelling) return;
-    setCancelDialogVisible(true);
+    setCancelling(true);
+    try {
+      setCancellationQuote(await fetchCancellationQuote(booking.id));
+      setCancelDialogVisible(true);
+    } catch (error) {
+      showAppAlert("Could not load cancellation policy", getCustomerBookingErrorMessage(error));
+    } finally {
+      setCancelling(false);
+    }
   };
 
   const hasSuggestion =
@@ -665,6 +679,13 @@ export default function BookingRequestDetailScreen() {
               />
               <DetailRow
                 icon="cash-outline"
+                label="Service amount"
+                value={formatInr(booking.priceInr)}
+                styles={styles}
+                accentColor={colors.accent}
+              />
+              <DetailRow
+                icon="wallet-outline"
                 label="Payment"
                 value={booking.paymentStatus === "PAID"
                   ? "Payment successful"
@@ -767,7 +788,7 @@ export default function BookingRequestDetailScreen() {
                     cancelling ? styles.buttonDisabled : null,
                   ]}
                   disabled={cancelling}
-                  onPress={openCancelDialog}
+                  onPress={() => void openCancelDialog()}
                   accessibilityRole="button"
                   accessibilityLabel="Cancel booking"
                 >
@@ -816,6 +837,7 @@ export default function BookingRequestDetailScreen() {
       <CancelBookingDialog
         visible={cancelDialogVisible}
         shopName={booking?.shopName}
+        cancellation={cancellationQuote}
         busy={cancelling}
         onKeep={() => {
           if (!cancelling) setCancelDialogVisible(false);

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  BadRequestException,
   Injectable,
   Logger,
   OnModuleDestroy,
@@ -15,6 +16,7 @@ import {
 } from '../../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { ManualSettlementDto } from './route-account.dto';
+import { CancellationSettlementDto } from './cancellation-settlement.dto';
 
 const IST_OFFSET_MS = 330 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -197,6 +199,57 @@ export class RouteTransfersService implements OnModuleInit, OnModuleDestroy {
         },
       },
     });
+  }
+
+  async cancellationSettlements() {
+    const [pending, history] = await Promise.all([
+      this.prisma.cancellationSettlement.findMany({
+        where: { OR: [{ refundRecordedAt: null }, { barberRecordedAt: null }] },
+        orderBy: { cancelledAt: 'asc' },
+      }),
+      this.prisma.cancellationSettlement.findMany({
+        where: {
+          refundRecordedAt: { not: null },
+          barberRecordedAt: { not: null },
+        },
+        orderBy: { cancelledAt: 'desc' },
+        take: 100,
+      }),
+    ]);
+    return { pending, history };
+  }
+
+  async recordCancellationSettlement(
+    id: string,
+    dto: CancellationSettlementDto,
+    adminId: string,
+  ) {
+    const reference = dto.reference.trim();
+    if (!reference)
+      throw new BadRequestException('Enter the payment reference.');
+    const refund = dto.kind === 'refund';
+    const result = await this.prisma.cancellationSettlement.updateMany({
+      where: {
+        id,
+        ...(refund ? { refundRecordedAt: null } : { barberRecordedAt: null }),
+      },
+      data: refund
+        ? {
+            refundReference: reference,
+            refundRecordedAt: new Date(),
+            refundRecordedById: adminId,
+          }
+        : {
+            barberReference: reference,
+            barberRecordedAt: new Date(),
+            barberRecordedById: adminId,
+          },
+    });
+    if (result.count !== 1)
+      throw new ConflictException(
+        'This payment was already recorded or the cancellation was not found. Refresh and reconcile before paying.',
+      );
+    return { recorded: true };
   }
 
   async manualSettlements() {

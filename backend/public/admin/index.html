@@ -190,6 +190,12 @@
               <div id="route-reviews" class="loading">Loading linked accounts…</div>
             </div>
             <div class="panel">
+              <h2>Cancellation refunds and shop shares</h2>
+              <p class="help">These amounts are not sent automatically. Verify the payment and refund history in Razorpay and the shop's payment details before paying. Coordinate with other admins and record each payment immediately to avoid duplicates.</p>
+              <button id="refresh-cancellation-settlements" type="button" class="secondary">Refresh cancellations</button>
+              <div id="cancellation-settlements" class="loading">Loading cancellations…</div>
+            </div>
+            <div class="panel">
               <h2>Manual barber settlements</h2>
               <p class="help">These are completed bookings with recorded paid advances. Check capture, refunds, past payments and the barber's UPI details before sending money yourself. Coordinate with other admins to avoid paying the same batch twice. This screen does not send money. Record a settlement immediately after sending it. Bookings already reserved for Route are not included; reconcile them in the Route transfer list.</p>
               <button id="refresh-manual-settlements" type="button" class="secondary">Refresh pending amounts</button>
@@ -285,6 +291,7 @@
           $("route-transfers").innerHTML = "";
           $("manual-settlements").innerHTML = "";
           $("manual-settlement-history").innerHTML = "";
+          $("cancellation-settlements").innerHTML = "";
           showLogin();
         }
 
@@ -536,6 +543,52 @@
             await loadManualSettlements();
             await loadRouteTransfers();
             showMessage("Manual settlement recorded.", true);
+          } catch (error) {
+            showMessage(`${error.message} If you already sent money, reconcile it before trying again.`);
+          } finally { button.disabled = false; }
+        });
+
+        async function loadCancellationSettlements() {
+          const token = state.token;
+          const result = await api("/route-transfers/cancellation-settlements");
+          if (!token || token !== state.token) return;
+          const rows = [...result.pending, ...result.history];
+          $("cancellation-settlements").innerHTML = rows.length ? rows.map((item) => {
+            const payout = state.payoutReviews.find((entry) => entry.ownerId === item.ownerId);
+            const route = state.routeReviews.find((entry) => entry.ownerId === item.ownerId);
+            const methods = [];
+            if (payout?.upiId) methods.push(`Payment method: ${escapeHtml(payout.upiId)} (${escapeHtml(payout.accountName)} · ${escapeHtml(payout.status)})`);
+            if (route?.details?.upiId) methods.push(`Route submission: ${escapeHtml(route.details.upiId)} (${escapeHtml(route.details.beneficiaryName)} · ${escapeHtml(route.state)})`);
+            const payoutDetails = methods.length ? methods.join("<br>") : "No payout details loaded. Obtain and verify the shop's payment details.";
+            return `
+            <div class="card cancellation-settlement" style="margin-top:12px" data-id="${escapeHtml(item.id)}">
+              <strong>${escapeHtml(item.shopName)} · Booking ${escapeHtml(item.appointmentId)}</strong>
+              <div>Cancelled: ${escapeHtml(new Date(item.cancelledAt).toLocaleString())}</div>
+              <div>Razorpay payment: ${escapeHtml(item.paymentId)} · Shop owner ID: ${escapeHtml(item.ownerId)}</div>
+              <div>Advance ${money(item.advancePaise / 100)} · Fees ${money(item.feesPaise / 100)} · Penalty ${item.penaltyPercent}%</div>
+              <div>Customer refund: ${money(item.refundPaise / 100)} · ${item.refundRecordedAt ? `Recorded: ${escapeHtml(item.refundReference)}` : "Pending"}</div>
+              ${item.refundRecordedAt ? "" : '<label>Refund reference<input class="refund-reference" maxlength="200" /></label><button type="button" class="secondary record-cancellation" data-kind="refund">Record customer refund</button>'}
+              <div>Shop share: ${money(item.barberPaise / 100)} · ${item.barberRecordedAt ? `Recorded: ${escapeHtml(item.barberReference)}` : "Pending"}</div>
+              <div>${payoutDetails}<br>Verify account and approval before paying; do not use rejected details.</div>
+              ${item.barberRecordedAt ? "" : '<label>Shop payment reference<input class="barber-reference" maxlength="200" /></label><button type="button" class="secondary record-cancellation" data-kind="barber">Record shop payment</button>'}
+              <div>Platform penalty share: ${money(item.platformPaise / 100)}</div>
+            </div>`;
+          }).join("") : '<div class="empty">No cancellation settlements.</div>';
+        }
+        $("refresh-cancellation-settlements").addEventListener("click", () => loadCancellationSettlements().catch((error) => showMessage(error.message)));
+        $("cancellation-settlements").addEventListener("click", async (event) => {
+          const button = event.target.closest(".record-cancellation");
+          if (!button) return;
+          const card = button.closest(".cancellation-settlement");
+          const kind = button.dataset.kind;
+          const reference = card.querySelector(`.${kind}-reference`).value.trim();
+          if (!reference) return showMessage("Enter the payment reference.");
+          if (!window.confirm("Confirm that you already sent this payment. This only records the payment; it does not send money.")) return;
+          button.disabled = true;
+          try {
+            await api(`/route-transfers/cancellation-settlements/${encodeURIComponent(card.dataset.id)}`, { method: "POST", body: JSON.stringify({ kind, reference }) });
+            await loadCancellationSettlements();
+            showMessage("Cancellation payment recorded.", true);
           } catch (error) {
             showMessage(`${error.message} If you already sent money, reconcile it before trying again.`);
           } finally { button.disabled = false; }
@@ -846,6 +899,7 @@
             $("route-admin-status").textContent = "Linked-account details could not be loaded.";
             showMessage(`Linked-account details could not be loaded: ${error.message}`);
           }
+          await loadCancellationSettlements();
           await loadRouteTransfers();
         }
 

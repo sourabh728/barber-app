@@ -315,6 +315,9 @@ model Appointment {
   paymentAdvancePaise Int?
   paymentPlatformFeePaise Int?
   paymentGatewayFeePaise Int?
+  /// Present only when the customer agreed to the cancellation policy at booking.
+  cancellationPolicyVersion String?
+  customerCancelledAt DateTime? @db.Timestamptz(3)
   /// First transition to COMPLETED after the payout tracking migration.
   firstCompletedAt DateTime? @db.Timestamptz(3)
   /// Most recent transition to COMPLETED; cleared if the booking is reopened.
@@ -366,6 +369,28 @@ model Appointment {
   @@index([staffId, actualStartAt])
   @@index([scoredAt])
   @@index([status, completedAt])
+}
+
+model CancellationSettlement {
+  id                    String      @id @default(uuid())
+  appointmentId         String      @unique
+  paymentId             String
+  shopName              String
+  ownerId               String
+  policyVersion         String
+  cancelledAt           DateTime    @db.Timestamptz(3)
+  penaltyPercent        Int
+  advancePaise          Int
+  feesPaise             Int
+  refundPaise           Int
+  barberPaise           Int
+  platformPaise         Int
+  refundReference       String?
+  refundRecordedAt      DateTime?   @db.Timestamptz(3)
+  refundRecordedById    String?
+  barberReference       String?
+  barberRecordedAt      DateTime?   @db.Timestamptz(3)
+  barberRecordedById    String?
 }
 
 /// One arrival verification per booking (prevents duplicate arrival records).

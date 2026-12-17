@@ -19,7 +19,7 @@ async function main() {
         id TEXT PRIMARY KEY, "shopId" TEXT NOT NULL, "customerId" TEXT,
         "status" "AppointmentStatus" NOT NULL, "isWalkIn" BOOLEAN NOT NULL DEFAULT false,
         "proposedStartTime" TEXT, "createdAt" TIMESTAMP(3) NOT NULL,
-        "updatedAt" TIMESTAMP(3) NOT NULL, "cancelReason" TEXT
+        "updatedAt" TIMESTAMP(3) NOT NULL, "cancelReason" TEXT, "cancellationPolicyVersion" TEXT
       );
       INSERT INTO "Shop" VALUES ('shop', 'Example', 'owner');
     `);
