@@ -13,7 +13,12 @@ export type PayoutMethod = {
 };
 export type PayoutReview = PayoutMethod & {
   id: string;
-  owner: { name: string; email: string; shops: { name: string }[] };
+  owner: {
+    name: string;
+    email: string;
+    phone?: string | null;
+    shops: { name: string; phone?: string | null; email?: string | null }[];
+  };
 };
 
 export async function fetchMyPayoutMethod() {

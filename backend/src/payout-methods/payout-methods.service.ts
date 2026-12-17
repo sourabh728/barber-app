@@ -171,7 +171,11 @@ export class PayoutMethodsService implements OnModuleInit, OnModuleDestroy {
           select: {
             name: true,
             email: true,
-            shops: { select: { name: true } },
+            phone: true,
+            shops: {
+              select: { name: true, phone: true, email: true },
+              orderBy: { createdAt: 'asc' },
+            },
           },
         },
       },

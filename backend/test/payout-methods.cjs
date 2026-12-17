@@ -19,18 +19,18 @@ async function main() {
   try {
     await db.exec(`
       CREATE TYPE "UserRole" AS ENUM ('CUSTOMER', 'BARBER', 'ADMIN');
-      CREATE TABLE "User" (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, role "UserRole" NOT NULL);
-      CREATE TABLE "Shop" (id TEXT PRIMARY KEY, name TEXT NOT NULL, "ownerId" TEXT NOT NULL);
+      CREATE TABLE "User" (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, role "UserRole" NOT NULL, phone TEXT);
+      CREATE TABLE "Shop" (id TEXT PRIMARY KEY, name TEXT NOT NULL, "ownerId" TEXT NOT NULL, phone TEXT, email TEXT, "createdAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP);
       CREATE TABLE "Notification" (
         id TEXT PRIMARY KEY, "userId" TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
         href TEXT, "appointmentId" TEXT, "readAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP
       );
-      INSERT INTO "User" VALUES
+      INSERT INTO "User" (id, name, email, role) VALUES
         ('owner-1','Barber One','one@example.test','BARBER'),
         ('owner-2','Barber Two','two@example.test','BARBER'),
         ('owner-3','Barber Three','three@example.test','BARBER'),
         ('admin-1','Admin','admin@example.test','ADMIN');
-      INSERT INTO "Shop" VALUES ('shop-1','Shop One','owner-1');
+      INSERT INTO "Shop" (id, name, "ownerId", phone, email) VALUES ('shop-1','Shop One','owner-1','9999999999','shop@example.test');
     `);
     await db.exec(readFileSync(join(
       process.cwd(), 'prisma', 'migrations',
@@ -61,6 +61,7 @@ async function main() {
     const reviews = await service.listReviews();
     assert.equal(reviews.length, 1);
     assert.equal(reviews[0].ownerId, 'owner-1');
+    assert.deepEqual(reviews[0].owner.shops[0], { name: 'Shop One', phone: '9999999999', email: 'shop@example.test' });
     const id = reviews[0].id;
     const second = await service.submit('owner-1', { accountName: 'Barber One', upiId: 'newbarber@upi' });
     assert.equal(second.revision, 2);

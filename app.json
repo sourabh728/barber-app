@@ -2,7 +2,7 @@
   "expo": {
     "name": "Trimshim",
     "slug": "barber-app1",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/images/trimshim-logo.png",
     "scheme": [
@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "com.barberapp1.app",
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": {
         "backgroundColor": "#F1F2F6",
         "foregroundImage": "./assets/images/trimshim-adaptive-icon.png",
@@ -71,7 +71,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow Trimshim to access your photos so you can set a profile or shop picture.",
-          "cameraPermission": false,
+          "cameraPermission": "Allow Trimshim to use the camera to scan shop and service QR codes.",
           "microphonePermission": false
         }
       ],

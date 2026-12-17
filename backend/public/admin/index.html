@@ -352,7 +352,9 @@
           $("payout-reviews").innerHTML = rows.length ? rows.map((item) => `
             <div class="payout-review card" style="margin-top:12px" data-id="${escapeHtml(item.id)}">
               <strong>${escapeHtml(item.owner.name)}</strong>
-              <div class="subtle">${escapeHtml(item.owner.email)} · ${escapeHtml(item.owner.shops.map((shop) => shop.name).join(", ") || "No shop")}</div>
+              <div class="subtle">${escapeHtml(item.owner.shops[0]?.name || "No shop")}</div>
+              <div>Mobile: ${escapeHtml(item.owner.shops[0]?.phone?.trim() || item.owner.phone?.trim() || "Not provided")}</div>
+              <div>Email: ${escapeHtml(item.owner.shops[0]?.email?.trim() || item.owner.email || "Not provided")}</div>
               <div>Account holder: ${escapeHtml(item.accountName)}</div>
               <div>UPI ID: ${escapeHtml(item.upiId)}</div>
               <div>Status: <span class="pill">${escapeHtml(item.status.replace("_", " "))}</span></div>

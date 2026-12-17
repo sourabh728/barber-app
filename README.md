@@ -78,6 +78,12 @@ changing the app version, also synchronize its `versionName`, `versionCode`, and
 `expo_runtime_version`, or regenerate the native project while preserving its
 release signing setup.
 
+QR scanning requires Android camera permission. Keep the image-picker
+`cameraPermission` enabled: setting it to `false` blocks camera access for the
+entire app. If an existing local Android project has a `tools:node="remove"`
+entry for camera permission, update or regenerate its manifest before building.
+This permission change requires a new native build, not just an EAS update.
+
 ## Android UPI checkout
 
 New bookings, including walk-ins, require a total of at least ₹50. Bookings
@@ -94,7 +100,10 @@ eligibility and marks already-completed bookings for manual review. It does not
 enable payouts or create Razorpay linked accounts.
 
 Shop owners can submit a UPI ID and account-holder name under Profile > Payment
-method. Administrators review submissions in the Payments section of the web
+method. New submissions use the manual review flow and show shop and owner
+details from their profile; they do not create a Razorpay linked account.
+Existing linked-account submissions continue in the Route flow.
+Administrators review submissions in the Payments section of the web
 dashboard or the Android admin payment reviews screen. Changing the details
 requires another review; rejected submissions include the admin's reason.
 The backend sends a one-time reminder to each barber without payment details and

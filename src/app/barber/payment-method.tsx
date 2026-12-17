@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ManualPayoutMethod } from "@/components/manual-payout-method";
 import { getPayoutMethodError } from "@/services/payout-methods-api";
 import {
   businessTypes,
@@ -105,6 +106,10 @@ export default function BarberPaymentMethodScreen() {
       />
     </View>
   );
+
+  if (!loading && !loadFailed && !account) {
+    return <ManualPayoutMethod />;
+  }
 
   return (
     <SafeAreaView style={styles.screen}>

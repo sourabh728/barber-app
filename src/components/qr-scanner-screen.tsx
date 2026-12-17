@@ -1,9 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
+  Linking,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -24,10 +27,24 @@ export function QrScannerScreen({ title, subtitle, onScan }: Props) {
   const router = useRouter();
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [permissionError, setPermissionError] = useState<string | null>(null);
   const locked = useRef(false);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void getPermission()
+          .then(() => setPermissionError(null))
+          .catch(() => {
+            setPermissionError("Could not check camera permission. Please try again.");
+          });
+      }
+    });
+    return () => subscription.remove();
+  }, [getPermission]);
 
   if (!permission) {
     return (
@@ -38,15 +55,36 @@ export function QrScannerScreen({ title, subtitle, onScan }: Props) {
   }
 
   if (!permission.granted) {
+    const needsSettings = !permission.canAskAgain;
     return (
       <SafeAreaView style={styles.container}>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.subtitle}>
-          Camera permission is required to scan QR codes.
+          {needsSettings
+            ? "Camera permission is blocked. Allow camera access in your device settings to scan QR codes."
+            : "Camera permission is required to scan QR codes."}
         </Text>
-        <TouchableOpacity style={styles.primaryBtn} onPress={() => void requestPermission()}>
-          <Text style={styles.primaryBtnText}>Allow camera</Text>
-        </TouchableOpacity>
+        {(!needsSettings || Platform.OS !== "web") && (
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={() => {
+              setPermissionError(null);
+              const action = needsSettings ? Linking.openSettings() : requestPermission();
+              void action.catch(() => {
+                setPermissionError(
+                  needsSettings
+                    ? "Could not open settings. Please allow camera access in your device settings."
+                    : "Could not request camera permission. Please try again."
+                );
+              });
+            }}
+          >
+            <Text style={styles.primaryBtnText}>
+              {needsSettings ? "Open settings" : "Allow camera"}
+            </Text>
+          </TouchableOpacity>
+        )}
+        {permissionError ? <Text style={styles.error}>{permissionError}</Text> : null}
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <Text style={styles.backBtnText}>Go back</Text>
         </TouchableOpacity>

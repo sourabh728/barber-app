@@ -119,7 +119,7 @@ export default function AdminPaymentMethodsScreen() {
           <Ionicons name="arrow-back" size={22} color="#0F172A" />
         </TouchableOpacity>
         <Text style={styles.title}>Payment method reviews</Text>
-        <Text style={styles.help}>Create linked accounts after review, then verify the bank-returned VPA holder name. Automatic payouts are not yet enabled.</Text>
+        <Text style={styles.help}>Review manual payment methods or existing linked accounts. Approval does not enable automatic payouts.</Text>
         {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
         <Text style={styles.name}>Razorpay linked accounts</Text>
         {!loading && routeRows.length === 0 ? <Text style={styles.help}>No linked account submissions yet.</Text> : null}
@@ -153,13 +153,15 @@ export default function AdminPaymentMethodsScreen() {
             </View>
           </View>
         ))}
-        <Text style={styles.name}>Earlier payment method reviews</Text>
+        <Text style={styles.name}>Manual payment method reviews</Text>
         {loading && rows.length === 0 ? <ActivityIndicator color="#0B5A47" /> : null}
         {!loading && rows.length === 0 ? <Text style={styles.help}>No payment methods submitted yet.</Text> : null}
         {rows.map((item) => (
           <View key={item.id} style={styles.card}>
             <Text style={styles.name}>{item.owner.name}</Text>
-            <Text style={styles.help}>{item.owner.email} · {item.owner.shops.map((shop) => shop.name).join(", ") || "No shop"}</Text>
+            <Text style={styles.help}>{item.owner.shops[0]?.name || "No shop"}</Text>
+            <Text style={styles.detail}>Mobile: {item.owner.shops[0]?.phone?.trim() || item.owner.phone?.trim() || "Not provided"}</Text>
+            <Text style={styles.detail}>Email: {item.owner.shops[0]?.email?.trim() || item.owner.email || "Not provided"}</Text>
             <Text style={styles.detail}>Account holder: {item.accountName}</Text>
             <Text style={styles.detail}>UPI ID: {item.upiId}</Text>
             <Text style={styles.detail}>Status: {item.status.replace("_", " ")}</Text>
