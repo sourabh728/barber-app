@@ -9,6 +9,7 @@ import QRCode from 'qrcode';
 import {
     AppointmentStatus,
     PaymentMode,
+    PayoutReviewStatus,
     UserRole,
 } from '../../generated/prisma/enums';
 
@@ -109,6 +110,7 @@ export class AdminService implements OnModuleInit {
       name: c.name,
       qrPayload: buildShopQrValue(c.token),
       claimed: Boolean(c.shopId),
+      shopId: c.shopId,
       shopName: c.shop?.name ?? null,
       claimedAt: c.claimedAt,
       createdAt: c.createdAt,
@@ -127,15 +129,42 @@ export class AdminService implements OnModuleInit {
     });
   }
 
-  async createShopQrCode(name: string) {
-    const code = await this.prisma.shopQrCode.create({ data: { name } });
+  async createShopQrCode(name: string, shopId?: string) {
+    const code = await this.prisma.$transaction(async (tx) => {
+      if (!shopId) return tx.shopQrCode.create({ data: { name } });
+      await tx.$queryRaw`SELECT id FROM "Shop" WHERE id = ${shopId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT p.id FROM "BarberPayoutMethod" p JOIN "Shop" s ON s."ownerId" = p."ownerId" WHERE s.id = ${shopId} FOR UPDATE OF p`;
+      const shop = await tx.shop.findUnique({
+        where: { id: shopId },
+        select: { id: true, name: true, qrToken: true, owner: { select: { payoutMethod: { select: { status: true } } } } },
+      });
+      if (!shop) throw new NotFoundException('Shop not found.');
+      if (shop.owner.payoutMethod?.status !== PayoutReviewStatus.APPROVED) {
+        throw new BadRequestException("Approve the shop owner's payment method before assigning a QR code.");
+      }
+      const previous = await tx.shopQrCode.findUnique({ where: { token: shop.qrToken } });
+      if (previous && previous.shopId !== shop.id) {
+        throw new BadRequestException('The existing shop QR is linked to another shop.');
+      }
+      if (!previous) {
+        await tx.shopQrCode.create({
+          data: { name: `${shop.name.slice(0, 68)} (previous)`, token: shop.qrToken, shopId, claimedAt: new Date() },
+        });
+      }
+      const created = await tx.shopQrCode.create({
+        data: { name, shopId, claimedAt: new Date() },
+      });
+      await tx.shop.update({ where: { id: shopId }, data: { qrToken: created.token }, select: { id: true } });
+      return created;
+    });
     return {
       id: code.id,
       name: code.name,
       qrPayload: buildShopQrValue(code.token),
-      claimed: false,
-      shopName: null,
-      claimedAt: null,
+      claimed: Boolean(code.shopId),
+      shopId: code.shopId,
+      shopName: code.shopId ? (await this.prisma.shop.findUniqueOrThrow({ where: { id: code.shopId }, select: { name: true } })).name : null,
+      claimedAt: code.claimedAt,
       createdAt: code.createdAt,
     };
   }

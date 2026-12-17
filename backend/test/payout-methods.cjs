@@ -6,6 +6,7 @@ const { PGLiteSocketServer } = require('@electric-sql/pglite-socket');
 const { PrismaService } = require('../src/prisma/prisma.service');
 const { PayoutMethodsService } = require('../src/payout-methods/payout-methods.service');
 const { PayoutMethodsController } = require('../src/payout-methods/payout-methods.controller');
+const { AdminService } = require('../src/admin/admin.service');
 const { NotificationsService } = require('../src/notifications/notifications.service');
 const { JwtAuthGuard } = require('../src/auth/guards/jwt-auth.guard');
 const { RolesGuard } = require('../src/auth/guards/roles.guard');
@@ -20,7 +21,9 @@ async function main() {
     await db.exec(`
       CREATE TYPE "UserRole" AS ENUM ('CUSTOMER', 'BARBER', 'ADMIN');
       CREATE TABLE "User" (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, role "UserRole" NOT NULL, phone TEXT);
-      CREATE TABLE "Shop" (id TEXT PRIMARY KEY, name TEXT NOT NULL, "ownerId" TEXT NOT NULL, phone TEXT, email TEXT, "createdAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE "Shop" (id TEXT PRIMARY KEY, name TEXT NOT NULL, "ownerId" TEXT NOT NULL, phone TEXT, email TEXT, "qrToken" TEXT UNIQUE NOT NULL, "createdAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE "ShopQrCode" (id TEXT PRIMARY KEY, name TEXT NOT NULL, token TEXT UNIQUE NOT NULL, "shopId" TEXT, "claimedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP);
+      CREATE UNIQUE INDEX "ShopQrCode_shopId_key" ON "ShopQrCode" ("shopId");
       CREATE TABLE "Notification" (
         id TEXT PRIMARY KEY, "userId" TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
         href TEXT, "appointmentId" TEXT, "readAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP
@@ -30,7 +33,9 @@ async function main() {
         ('owner-2','Barber Two','two@example.test','BARBER'),
         ('owner-3','Barber Three','three@example.test','BARBER'),
         ('admin-1','Admin','admin@example.test','ADMIN');
-      INSERT INTO "Shop" (id, name, "ownerId", phone, email) VALUES ('shop-1','Shop One','owner-1','9999999999','shop@example.test');
+      INSERT INTO "Shop" (id, name, "ownerId", phone, email, "qrToken") VALUES
+        ('shop-1','Shop One','owner-1','9999999999','shop@example.test','old-qr'),
+        ('shop-2','Shop Two','owner-2',null,null,'second-qr');
     `);
     await db.exec(readFileSync(join(
       process.cwd(), 'prisma', 'migrations',
@@ -39,6 +44,10 @@ async function main() {
     await db.exec(readFileSync(join(
       process.cwd(), 'prisma', 'migrations',
       '20261214100000_route_account_onboarding', 'migration.sql',
+    ), 'utf8'));
+    await db.exec(readFileSync(join(
+      process.cwd(), 'prisma', 'migrations',
+      '20261217080000_multiple_shop_qr_codes', 'migration.sql',
     ), 'utf8'));
     await db.exec(`INSERT INTO "RouteAccount" (id, "ownerId", "encryptedDetails", "idempotencyKey", "updatedAt")
       VALUES ('route-3','owner-3','encrypted','key-3',CURRENT_TIMESTAMP)`);
@@ -61,7 +70,7 @@ async function main() {
     const reviews = await service.listReviews();
     assert.equal(reviews.length, 1);
     assert.equal(reviews[0].ownerId, 'owner-1');
-    assert.deepEqual(reviews[0].owner.shops[0], { name: 'Shop One', phone: '9999999999', email: 'shop@example.test' });
+    assert.deepEqual(reviews[0].owner.shops[0], { id: 'shop-1', name: 'Shop One', phone: '9999999999', email: 'shop@example.test' });
     const id = reviews[0].id;
     const second = await service.submit('owner-1', { accountName: 'Barber One', upiId: 'newbarber@upi' });
     assert.equal(second.revision, 2);
@@ -69,6 +78,21 @@ async function main() {
     assert.equal((await service.getMine('owner-1')).status, 'IN_REVIEW');
     await service.review('admin-1', id, { decision: 'APPROVED', revision: 2 });
     assert.equal((await service.getMine('owner-1')).status, 'APPROVED');
+    const admin = new AdminService(prisma);
+    await assert.rejects(() => admin.createShopQrCode('Shop Two', 'shop-2'), /Approve/);
+    const firstQr = await admin.createShopQrCode('Shop One', 'shop-1');
+    const nextQr = await admin.createShopQrCode('Replacement', 'shop-1');
+    assert.equal(firstQr.claimed, true);
+    assert.equal(nextQr.shopId, 'shop-1');
+    const codes = await admin.listShopQrCodes();
+    assert.equal(codes.filter((code) => code.shopId === 'shop-1').length, 3);
+    for (const token of ['old-qr', JSON.parse(firstQr.qrPayload).token, JSON.parse(nextQr.qrPayload).token]) {
+      const shop = await prisma.shop.findFirst({
+        where: { OR: [{ qrToken: token }, { qrCodes: { some: { token } } }] },
+        select: { id: true },
+      });
+      assert.equal(shop.id, 'shop-1');
+    }
     await assert.rejects(() => service.review('admin-1', id, { decision: 'APPROVED', revision: 2 }), /changed or was already reviewed/);
 
     const changed = await service.submit('owner-1', { accountName: 'Barber One', upiId: 'updated@upi' });

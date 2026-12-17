@@ -6,7 +6,6 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -456,7 +455,7 @@ export default function BarberStaffScreen() {
       >
         <Pressable style={styles.modalBackdrop} onPress={closeModal}>
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            behavior="padding"
             style={styles.modalAvoid}
           >
             <Pressable

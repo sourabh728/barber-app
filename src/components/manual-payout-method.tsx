@@ -4,7 +4,6 @@ import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +21,7 @@ import {
   type PayoutMethod,
 } from "@/services/payout-methods-api";
 import { getPayoutProfile, validateManualPayout } from "@/utils/manual-payout-form";
+import { showAppAlert } from "@/utils/app-alert";
 
 export function ManualPayoutMethod() {
   const router = useRouter();
@@ -74,7 +74,12 @@ export function ManualPayoutMethod() {
     try {
       const saved = await submitPayoutMethod(accountName.trim(), upiId.trim());
       setMethod(saved);
-      setMessage("Submitted for admin review. Automatic payouts are not yet enabled.");
+      showAppAlert(
+        "Submitted for review",
+        "Your payment details were submitted for admin review. Automatic payouts are not yet enabled.",
+        [{ text: "OK", onPress: () => router.replace("/") }],
+        "success",
+      );
     } catch (error) {
       setMessage(getPayoutMethodError(error));
     } finally {
@@ -92,7 +97,7 @@ export function ManualPayoutMethod() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={styles.screen} behavior="padding">
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <TouchableOpacity onPress={() => router.back()} accessibilityLabel="Go back" style={styles.back}>
             <Ionicons name="arrow-back" size={22} color="#0F172A" />

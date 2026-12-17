@@ -2,7 +2,9 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { UserRole } from '../../generated/prisma/enums';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import {
@@ -71,3 +73,32 @@ it('persists reminders, review transitions and notifications atomically', () => 
     ),
   ).not.toThrow();
 }, 70_000);
+
+it('offers QR assignment only for approved shops and changes the label after assignment', () => {
+  const html = readFileSync(join(process.cwd(), 'public', 'admin', 'index.html'), 'utf8');
+  const start = html.indexOf('function renderPayoutReviews()');
+  const end = html.indexOf('function routeCard(', start);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  const target = { innerHTML: '' };
+  const shop = { id: 'shop-1', name: 'Shop', phone: null, email: null };
+  const state = {
+    payoutReviews: [{
+      id: 'review', status: 'APPROVED', owner: { name: 'Owner', email: 'owner@example.test', shops: [shop] },
+      accountName: 'Owner', upiId: 'owner@upi',
+    }],
+    qrCodes: [] as { shopId: string }[],
+  };
+  const render = () => runInNewContext(
+    `${html.slice(start, end)}; renderPayoutReviews();`,
+    { state, $: () => target, escapeHtml: String },
+  );
+  render();
+  expect(target.innerHTML).toContain('Assign a QR');
+  state.qrCodes.push({ shopId: shop.id });
+  render();
+  expect(target.innerHTML).toContain('Change QR');
+  state.payoutReviews[0].status = 'REJECTED';
+  render();
+  expect(target.innerHTML).not.toContain('assign-qr');
+});

@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class CreateShopQrCodeDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -7,4 +7,8 @@ export class CreateShopQrCodeDto {
   @IsNotEmpty()
   @MaxLength(80)
   name!: string;
+
+  @IsOptional()
+  @IsUUID()
+  shopId?: string;
 }

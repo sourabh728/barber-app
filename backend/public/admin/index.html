@@ -227,6 +227,8 @@
             <div class="page-head"><div><h1>Shop QR codes</h1><div class="subtle">Generate and manage onboarding QR codes.</div></div></div>
             <form id="qr-form" class="panel">
               <div class="form-row"><label>QR code name<input id="qr-name" maxlength="80" placeholder="e.g. Raju Hair Salon" required /></label><button class="primary" type="submit">Generate QR code</button></div>
+              <p id="qr-assignment" class="help hidden"></p>
+              <button id="cancel-qr-assignment" class="secondary hidden" type="button">Cancel assignment</button>
               <p class="help">New codes can be linked to a shop during barber onboarding. Scan or print codes directly from this dashboard.</p>
             </form>
             <div class="panel"><div class="toolbar"><input id="qr-search" type="search" placeholder="Search by name or linked shop…" aria-label="Search QR codes" /><button id="print-qr" class="secondary" type="button">Print visible</button></div><div id="qr-content" class="loading">Loading QR codes…</div></div>
@@ -238,7 +240,7 @@
       (() => {
         const tokenKey = "trimshim-admin-token";
         const $ = (id) => document.getElementById(id);
-        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), report: null, payoutReviews: [], routeReviews: [], adminRoute: null, routeLoaded: false, manualSettlements: null, notifications: [], notificationCount: 0 };
+        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), qrShop: null, report: null, payoutReviews: [], routeReviews: [], adminRoute: null, routeLoaded: false, manualSettlements: null, notifications: [], notificationCount: 0 };
         const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
         const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
         const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -270,6 +272,7 @@
         }
 
         function signOut() {
+          clearQrAssignment();
           state.token = null;
           sessionStorage.removeItem(tokenKey);
           state.routeReviews = [];
@@ -358,6 +361,7 @@
               <div>Account holder: ${escapeHtml(item.accountName)}</div>
               <div>UPI ID: ${escapeHtml(item.upiId)}</div>
               <div>Status: <span class="pill">${escapeHtml(item.status.replace("_", " "))}</span></div>
+              ${item.status === "APPROVED" && item.owner.shops[0]?.id ? `<button type="button" class="${state.qrCodes.some((code) => code.shopId === item.owner.shops[0].id) ? "secondary" : "primary"} assign-qr">${state.qrCodes.some((code) => code.shopId === item.owner.shops[0].id) ? "Change QR" : "Assign a QR"}</button>` : ""}
               ${item.rejectionReason ? `<div class="notice">Reason: ${escapeHtml(item.rejectionReason)}</div>` : ""}
               ${item.status === "IN_REVIEW" ? '<label>Reason if rejecting<input class="payout-reason" maxlength="300" /></label><div class="form-row"><button type="button" class="primary payout-action" data-decision="APPROVED">Approve</button><button type="button" class="danger payout-action" data-decision="REJECTED">Reject</button></div>' : ""}
             </div>`).join("") : '<div class="empty">No payment methods submitted yet.</div>';
@@ -602,6 +606,21 @@
         }
 
         $("payout-reviews").addEventListener("click", async (event) => {
+          const assignButton = event.target.closest(".assign-qr");
+          if (assignButton) {
+            const card = assignButton.closest(".payout-review");
+            const item = state.payoutReviews.find((row) => row.id === card.dataset.id);
+            const shop = item?.owner.shops[0];
+            if (!shop) return showMessage("Shop not found.");
+            state.qrShop = shop;
+            $("qr-name").value = shop.name.slice(0, 80);
+            $("qr-assignment").textContent = `Assigning a QR to ${shop.name}. Previously assigned codes will remain valid.`;
+            $("qr-assignment").classList.remove("hidden");
+            $("cancel-qr-assignment").classList.remove("hidden");
+            document.querySelector('[data-section="qr-codes"]').click();
+            $("qr-name").focus();
+            return;
+          }
           const button = event.target.closest(".payout-action");
           if (!button) return;
           const card = button.closest(".payout-review");
@@ -887,16 +906,31 @@
             showMessage(maintenanceEnabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", true);
           } catch (error) { showMessage(error.message); }
         });
+        function clearQrAssignment() {
+          state.qrShop = null;
+          $("qr-name").value = "";
+          $("qr-assignment").classList.add("hidden");
+          $("cancel-qr-assignment").classList.add("hidden");
+        }
+        $("cancel-qr-assignment").addEventListener("click", clearQrAssignment);
         $("qr-form").addEventListener("submit", async (event) => {
           event.preventDefault();
           const name = $("qr-name").value.trim();
           if (!name) return showMessage("Enter a name for this QR code.");
           try {
-            const created = await api("/admin/qr-codes", { method: "POST", body: JSON.stringify({ name }) });
+            const created = await api("/admin/qr-codes", { method: "POST", body: JSON.stringify({ name, ...(state.qrShop ? { shopId: state.qrShop.id } : {}) }) });
             state.qrCodes.unshift(created);
-            $("qr-name").value = "";
+            clearQrAssignment();
             renderQrCodes();
+            renderPayoutReviews();
             showMessage("QR code created.", true);
+            try {
+              state.qrCodes = await api("/admin/qr-codes");
+              renderQrCodes();
+              renderPayoutReviews();
+            } catch (error) {
+              showMessage("QR code created, but the list could not be refreshed. Refresh the dashboard.");
+            }
           } catch (error) { showMessage(error.message); }
         });
 

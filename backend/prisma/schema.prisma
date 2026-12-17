@@ -197,8 +197,8 @@ model Shop {
   owner       User     @relation(fields: [ownerId], references: [id])
   /// Opaque token embedded in the shop's static arrival QR (not the shop UUID).
   qrToken     String   @unique @default(uuid())
-  /// Admin-generated onboarding QR linked to this shop (its token becomes qrToken).
-  qrCode      ShopQrCode?
+  /// Admin-generated QR codes linked to this shop; older codes remain valid.
+  qrCodes     ShopQrCode[]
   holidays     ShopHoliday[]
   staff        ShopStaff[]
   services     ShopService[]
@@ -215,12 +215,13 @@ model ShopQrCode {
   /// Label chosen by admin so a printed QR can be traced to a person/shop.
   name      String
   token     String    @unique @default(uuid())
-  shopId    String?   @unique
+  shopId    String?
   shop      Shop?     @relation(fields: [shopId], references: [id], onDelete: SetNull)
   claimedAt DateTime?
   createdAt DateTime  @default(now())
 
   @@index([createdAt])
+  @@index([shopId])
 }
 
 model ShopHoliday {

@@ -90,7 +90,7 @@ export class AdminController {
 
   @Post('qr-codes')
   createQrCode(@Body() dto: CreateShopQrCodeDto) {
-    return this.adminService.createShopQrCode(dto.name);
+    return this.adminService.createShopQrCode(dto.name, dto.shopId);
   }
 
   @Get('qr-codes/:id/svg')

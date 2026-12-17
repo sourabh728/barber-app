@@ -95,7 +95,7 @@ export class VerificationService {
     }
 
     const shop = await this.prisma.shop.findFirst({
-      where: { qrToken: parsed.token },
+      where: { OR: [{ qrToken: parsed.token }, { qrCodes: { some: { token: parsed.token } } }] },
       select: { id: true, name: true, ownerId: true },
     });
     if (!shop) {
