@@ -582,6 +582,14 @@ export default function ShopBookAppointmentScreen() {
     router.replace("/history");
   }, [createdBookingId, router]);
 
+  const goBackFromShop = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/(tabs)");
+    }
+  };
+
   if (isPlatformAdminUser(user)) {
     return <Redirect href="/admin" />;
   }
@@ -604,7 +612,7 @@ export default function ShopBookAppointmentScreen() {
         >
           <Text style={styles.retryText}>Try again</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity onPress={goBackFromShop}>
           <Text style={styles.backLink}>Go back</Text>
         </TouchableOpacity>
       </View>
@@ -626,7 +634,7 @@ export default function ShopBookAppointmentScreen() {
         <View style={styles.headerRow}>
           <TouchableOpacity
             style={styles.backButton}
-            onPress={() => router.back()}
+            onPress={goBackFromShop}
             accessibilityRole="button"
             accessibilityLabel="Go back"
           >
