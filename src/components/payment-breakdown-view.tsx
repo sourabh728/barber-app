@@ -70,8 +70,8 @@ export function PaymentBreakdownView({
 
 const light = {
   text: "#0F172A",
-  muted: "#64748B",
-  border: "#D7EBE3",
+  muted: "#334155",
+  border: "#94A3B8",
   accent: "#0B5A47",
 };
 

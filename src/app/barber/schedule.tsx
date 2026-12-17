@@ -20,6 +20,7 @@ import {
   getScheduleErrorMessage,
   updateMyShopSchedule,
 } from "@/services/shop-schedule-api";
+import { showAppAlert } from "@/utils/app-alert";
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as const;
 const MONTH_SHORT = [
@@ -135,7 +136,6 @@ export default function BarberScheduleScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
   const [activePicker, setActivePicker] = useState<TimeField | null>(null);
 
   const cells = useMemo(
@@ -196,7 +196,6 @@ export default function BarberScheduleScreen() {
       return next;
     });
     setErrorMessage("");
-    setSuccessMessage("");
   };
 
   const timeValue = (field: TimeField) => {
@@ -228,12 +227,10 @@ export default function BarberScheduleScreen() {
         break;
     }
     setErrorMessage("");
-    setSuccessMessage("");
   };
 
   const handleUpdate = async () => {
     setErrorMessage("");
-    setSuccessMessage("");
     setIsSaving(true);
 
     try {
@@ -249,7 +246,12 @@ export default function BarberScheduleScreen() {
       setLunchStart(updated.lunchStart);
       setLunchEnd(updated.lunchEnd);
       setHolidays(new Set(updated.holidays));
-      setSuccessMessage("Schedule updated.");
+      showAppAlert(
+        "Schedule updated",
+        "Your schedule has been updated.",
+        [{ text: "OK", onPress: () => router.replace("/") }],
+        "success",
+      );
     } catch (error) {
       setErrorMessage(getScheduleErrorMessage(error));
     } finally {
@@ -401,9 +403,6 @@ export default function BarberScheduleScreen() {
 
               {errorMessage ? (
                 <Text style={styles.errorText}>{errorMessage}</Text>
-              ) : null}
-              {successMessage ? (
-                <Text style={styles.successText}>{successMessage}</Text>
               ) : null}
 
               <TouchableOpacity
@@ -730,12 +729,6 @@ const styles = StyleSheet.create({
 
   errorText: {
     color: "#F87171",
-    marginTop: 16,
-    fontSize: 14,
-  },
-
-  successText: {
-    color: "#4ADE80",
     marginTop: 16,
     fontSize: 14,
   },

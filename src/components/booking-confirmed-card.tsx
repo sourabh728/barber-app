@@ -9,6 +9,7 @@ import {
 
 import { useSession } from "@/context/session-provider";
 import { PaymentBreakdownView } from "@/components/payment-breakdown-view";
+import { useThemeScheme } from "@/hooks/use-theme";
 import type { CustomerBooking } from "@/services/customer-bookings-api";
 import type { PaymentBreakdown } from "@/services/payment-breakdown";
 import {
@@ -88,6 +89,7 @@ export function BookingConfirmedCard({
   primaryLabel = "Scan shop QR",
 }: BookingConfirmedCardProps) {
   const { user } = useSession();
+  const themeScheme = useThemeScheme();
   const displayName = user?.name?.trim() || booking.customerName;
   const arriveBy = arrivalHint(booking.startTime);
   const paymentMode = paymentSettings?.paymentMode ?? "PAY_AT_SHOP";
@@ -175,7 +177,7 @@ export function BookingConfirmedCard({
       {canPayOnline && !advancePaid ? (
         <>
           {paymentBreakdown ? (
-            <PaymentBreakdownView breakdown={paymentBreakdown} tone="dark" />
+            <PaymentBreakdownView breakdown={paymentBreakdown} tone={themeScheme} />
           ) : null}
           <Text style={styles.payHint}>
             Choose a UPI app such as PhonePe or Google Pay on the next screen.
