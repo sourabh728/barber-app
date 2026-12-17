@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppAlertHost } from "@/components/app-alert-host";
-import { CANCELLATION_POLICY_TEXT } from "@/constants/cancellation-policy";
+import { CancellationPolicyView } from "@/components/cancellation-policy-view";
 import type { CancellationQuote } from "@/services/customer-bookings-api";
 import { formatPaise } from "@/services/payment-breakdown";
 
@@ -64,9 +64,7 @@ export function CancelBookingDialog({
           </Text>
 
           <Text style={styles.policyTitle}>Cancellation policy</Text>
-          <Text style={styles.policy}>
-            {CANCELLATION_POLICY_TEXT}
-          </Text>
+          <CancellationPolicyView />
           {cancellation && !cancellation.policyVersion ? (
             <Text style={styles.policy}>This new policy does not apply to this earlier booking. Contact support about any paid advance.</Text>
           ) : null}

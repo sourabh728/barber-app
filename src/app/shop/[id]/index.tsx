@@ -19,8 +19,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BookForSomeoneDialog } from "@/components/book-for-someone-dialog";
 import { BookingSuccessDialog } from "@/components/booking-success-dialog";
+import { CancellationPolicyView } from "@/components/cancellation-policy-view";
 import { isPlatformAdminUser } from "@/constants/platform-admin";
-import { CANCELLATION_POLICY_TEXT, CANCELLATION_POLICY_VERSION } from "@/constants/cancellation-policy";
+import { CANCELLATION_POLICY_VERSION } from "@/constants/cancellation-policy";
 import { useSession } from "@/context/session-provider";
 import {
     createCustomerBooking,
@@ -1068,7 +1069,7 @@ export default function ShopBookAppointmentScreen() {
                 </>
               ) : null}
               <Text style={[styles.reviewLabel, styles.reviewSpacer]}>Cancellation policy</Text>
-              <Text style={styles.reviewValue}>{CANCELLATION_POLICY_TEXT}</Text>
+              <CancellationPolicyView />
               <Text style={styles.bookedAs}>By confirming, you agree to this cancellation policy.</Text>
 
               {user?.name ? (
