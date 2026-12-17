@@ -60,8 +60,8 @@ export default function TermsOfServiceScreen() {
           • Service quality and fulfilment are the responsibility of the shop.
         </Text>
         <Text style={styles.bullet}>
-          • Prices are set by shops. Payment may be collected at the shop
-          (cash, card, or UPI) unless online payments are added later.
+          • Prices are set by shops. Payment requirements and applicable fees
+          are shown before booking and payment.
         </Text>
 
         <Text style={styles.heading}>4. Acceptable use</Text>

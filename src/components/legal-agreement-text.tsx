@@ -24,7 +24,7 @@ export function LegalAgreementText({ style, linkStyle }: Props) {
 
   return (
     <Text style={[styles.terms, style]}>
-      By continuing, you agree to our{" "}
+      Review our{" "}
       <Text
         style={[styles.link, linkStyle]}
         onPress={() => router.push("/auth/terms")}

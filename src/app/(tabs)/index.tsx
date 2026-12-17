@@ -2,6 +2,7 @@ import { Redirect } from "expo-router";
 
 import { BarberHomeScreen } from "@/components/barber-home-screen";
 import { CustomerHomeScreen } from "@/components/customer-home-screen";
+import { OnboardingLegalGate } from "@/components/onboarding-legal-gate";
 import { isPlatformAdminUser } from "@/constants/platform-admin";
 import { useSession } from "@/context/session-provider";
 
@@ -13,8 +14,8 @@ export default function HomeScreen() {
   }
 
   if (user?.role === "BARBER") {
-    return <BarberHomeScreen />;
+    return <OnboardingLegalGate key={user.id}><BarberHomeScreen /></OnboardingLegalGate>;
   }
 
-  return <CustomerHomeScreen />;
+  return <OnboardingLegalGate key={user?.id}><CustomerHomeScreen /></OnboardingLegalGate>;
 }

@@ -17,6 +17,8 @@ import { Request } from 'express';
 import { createImageUploadOptions } from '../common/upload';
 import { AccountDeletionService } from '../prisma/account-deletion.service';
 import { AuthService } from './auth.service';
+import { LegalConsentService } from './legal-consent.service';
+import { AcceptLegalConsentDto } from './dto/accept-legal-consent.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 // import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import {
@@ -42,6 +44,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly accountDeletion: AccountDeletionService,
+    private readonly legalConsent: LegalConsentService,
   ) {}
 
   @Post('register')
@@ -104,6 +107,21 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   getMe(@Req() req: AuthenticatedRequest) {
     return this.authService.getProfile(req.user.userId);
+  }
+
+  @Get('me/legal-consent')
+  @UseGuards(JwtAuthGuard)
+  getLegalConsent(@Req() req: AuthenticatedRequest) {
+    return this.legalConsent.status(req.user.userId);
+  }
+
+  @Post('me/legal-consent')
+  @UseGuards(JwtAuthGuard)
+  acceptLegalConsent(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: AcceptLegalConsentDto,
+  ) {
+    return this.legalConsent.accept(req.user.userId, dto.version);
   }
 
   @Delete('me')

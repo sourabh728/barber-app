@@ -115,6 +115,12 @@ An approval records an internal admin decision only: it does not verify the UPI
 ID, create a Razorpay linked account, or enable automatic payouts. Apply the
 backend Prisma migrations before deploying the updated backend and app.
 
+New customer and barber accounts must accept their role-specific onboarding
+terms on first reaching home. Consent is stored server-side with the role,
+version, displayed terms, privacy policy URL, and acceptance time. Existing
+accounts are exempt. Apply the legal consent migration before deploying the
+backend and app; update the version whenever the onboarding terms change.
+
 After manual UPI approval, administrators can assign or change a shop QR from
 the payment review page. Replaced shop QR codes remain valid. Apply the
 multiple-shop-QR migration before deploying this feature.
