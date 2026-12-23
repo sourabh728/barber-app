@@ -1298,6 +1298,86 @@ export class ShopService {
     }
   }
 
+  async getMyPaymentHistory(ownerId: string, page: number) {
+    if (!Number.isSafeInteger(page) || page < 0 || page > 100000) {
+      throw new BadRequestException('Invalid payment history page.');
+    }
+    const pageSize = 50;
+    const bookings = await this.prisma.appointment.findMany({
+      where: {
+        shop: { ownerId },
+        paymentStatus: AppointmentPaymentStatus.PAID,
+        isWalkIn: false,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: page * pageSize,
+      take: pageSize + 1,
+      select: {
+        id: true,
+        customerName: true,
+        serviceName: true,
+        paymentAdvancePaise: true,
+        status: true,
+        createdAt: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+      },
+    });
+    const rows = bookings.slice(0, pageSize);
+    const ids = rows.map((row) => row.id);
+    const [transfers, cancellations] = await Promise.all([
+      this.prisma.routeTransferItem.findMany({
+        where: { appointmentId: { in: ids }, kind: 'BARBER' },
+        select: { appointmentId: true, transfer: { select: { status: true } } },
+      }),
+      this.prisma.cancellationSettlement.findMany({
+        where: { appointmentId: { in: ids }, ownerId },
+        select: { appointmentId: true, barberPaise: true, barberRecordedAt: true },
+      }),
+    ]);
+    const statuses = new Map(
+      transfers.map((item) => [item.appointmentId, item.transfer.status]),
+    );
+    const cancelled = new Map(
+      cancellations.map((item) => [item.appointmentId, item]),
+    );
+    return {
+      page,
+      hasMore: bookings.length > pageSize,
+      bookings: rows.map((row) => {
+        const transfer = statuses.get(row.id);
+        const cancellation = cancelled.get(row.id);
+        const { paymentAdvancePaise, ...details } = row;
+        const needsCancellationReview =
+          row.status === AppointmentStatus.CANCELLED ||
+          row.status === AppointmentStatus.REJECTED;
+        if (needsCancellationReview) {
+          return {
+            ...details,
+            amountPaise: transfer ? null : cancellation?.barberPaise ?? null,
+            settlementStatus: transfer || !cancellation
+              ? 'REVIEW'
+              : cancellation.barberPaise === 0
+                ? 'NOT_DUE'
+                : cancellation.barberRecordedAt
+                  ? 'SETTLED'
+                  : 'UNSETTLED',
+          };
+        }
+        const settlementStatus =
+          transfer === 'MANUAL_SETTLED'
+            ? 'SETTLED'
+            : transfer === 'PROCESSED'
+              ? 'ROUTE_PROCESSED'
+              : transfer
+                ? 'REVIEW'
+                : 'UNSETTLED';
+        return { ...details, amountPaise: paymentAdvancePaise, settlementStatus };
+      }),
+    };
+  }
+
   private async findOwnerShop(ownerId: string) {
     const shop = await this.prisma.shop.findFirst({
       where: { ownerId },

@@ -186,6 +186,11 @@ grey; reserved Route transfers and incomplete records require review. Manual
 recording is disabled while `ROUTE_TRANSFERS_ENABLED=true`.
 The Overview report still counts walk-ins as bookings, but excludes their prices
 from booking value and estimated online fees. Those estimates are not receipts.
+Barbers can open Payment history from Profile to see their own shops' online
+bookings and settlement updates. Ordinary amounts are original advances, not
+necessarily current balances. Recorded cancellation shares are shown separately;
+unresolved records and uncertain transfers require review. Deploy the backend
+before releasing the updated app.
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 

@@ -2,9 +2,12 @@ import {
   BadRequestException,
   Body,
   Controller,
+  DefaultValuePipe,
   Delete,
   Get,
+  Header,
   Param,
+  ParseIntPipe,
   Patch,
   Put,
   Post,
@@ -220,6 +223,17 @@ export class ShopController {
   @Roles(UserRole.BARBER)
   getMyStats(@Req() req: AuthenticatedRequest) {
     return this.shopService.getMyStats(req.user.userId);
+  }
+
+  @Get('me/payment-history')
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.BARBER)
+  getMyPaymentHistory(
+    @Req() req: AuthenticatedRequest,
+    @Query('page', new DefaultValuePipe(0), ParseIntPipe) page: number,
+  ) {
+    return this.shopService.getMyPaymentHistory(req.user.userId, page);
   }
 
   @Get('me/setup-progress')
