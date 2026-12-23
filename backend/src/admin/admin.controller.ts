@@ -4,6 +4,7 @@ import {
     DefaultValuePipe,
     Delete,
     Get,
+    Header,
     Param,
     ParseIntPipe,
     Patch,
@@ -76,11 +77,13 @@ export class AdminController {
   }
 
   @Get('payment-history/shops')
+  @Header('Cache-Control', 'no-store')
   paymentHistoryShops() {
     return this.adminService.listPaymentHistoryShops();
   }
 
   @Get('payment-history/shops/:shopId')
+  @Header('Cache-Control', 'no-store')
   paymentHistory(
     @Param('shopId') shopId: string,
     @Query('page', new DefaultValuePipe(0), ParseIntPipe) page: number,

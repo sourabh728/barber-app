@@ -1,5 +1,4 @@
 import Constants from "expo-constants";
-import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
@@ -13,6 +12,15 @@ export const BOOKING_UPDATES_CHANNEL_ID = "booking-updates";
 
 let handlerConfigured = false;
 let cachedToken: string | null = null;
+let registrationGeneration = 0;
+let registrationInFlight: Promise<PushRegistrationResult> | null = null;
+
+export type PushRegistrationResult =
+  | "registered"
+  | "permission-denied"
+  | "channel-blocked"
+  | "unsupported"
+  | "cancelled";
 
 export function configureNotificationHandler() {
   if (handlerConfigured) return;
@@ -37,7 +45,6 @@ async function ensureAndroidChannel() {
     vibrationPattern: [0, 500, 250, 500, 250, 500],
     sound: "default",
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    bypassDnd: true,
   });
 
   await Notifications.setNotificationChannelAsync(BOOKING_UPDATES_CHANNEL_ID, {
@@ -48,48 +55,78 @@ async function ensureAndroidChannel() {
   });
 }
 
-export async function registerBarberPushNotifications(): Promise<string | null> {
+export function registerBarberPushNotifications(
+  requestPermission = true,
+  devicePushToken?: Notifications.DevicePushToken,
+): Promise<PushRegistrationResult> {
+  if (registrationInFlight) return registrationInFlight;
+  const generation = registrationGeneration;
+  const pending = registerPush(requestPermission, generation, devicePushToken);
+  registrationInFlight = pending;
+  void pending.finally(() => {
+    if (registrationInFlight === pending) registrationInFlight = null;
+  }).catch(() => undefined);
+  return pending;
+}
+
+async function registerPush(
+  requestPermission: boolean,
+  generation: number,
+  devicePushToken?: Notifications.DevicePushToken,
+): Promise<PushRegistrationResult> {
   configureNotificationHandler();
 
   if (Platform.OS === "web") {
-    return null;
-  }
-
-  if (!Device.isDevice) {
-    return null;
+    return "unsupported";
   }
 
   await ensureAndroidChannel();
 
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  let status = existing;
-  if (existing !== "granted") {
-    const requested = await Notifications.requestPermissionsAsync();
-    status = requested.status;
+  let permission = await Notifications.getPermissionsAsync();
+  if (permission.status !== "granted" && requestPermission && permission.canAskAgain) {
+    permission = await Notifications.requestPermissionsAsync();
   }
-  if (status !== "granted") {
-    return null;
+  if (permission.status !== "granted") {
+    return "permission-denied";
   }
 
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ??
     Constants.easConfig?.projectId;
   if (!projectId || typeof projectId !== "string") {
-    return null;
+    throw new Error("Push notifications are not configured for this app.");
   }
 
-  try {
-    const tokenResult = await Notifications.getExpoPushTokenAsync({ projectId });
-    const token = tokenResult.data;
-    cachedToken = token;
-    await registerPushToken(token);
-    return token;
-  } catch {
-    return null;
+  const tokenResult = await Notifications.getExpoPushTokenAsync({
+    projectId,
+    ...(devicePushToken ? { devicePushToken } : {}),
+  });
+  if (generation !== registrationGeneration) return "cancelled";
+  cachedToken = tokenResult.data;
+  await registerPushToken(tokenResult.data);
+  if (generation !== registrationGeneration) return "cancelled";
+
+  if (Platform.OS === "android") {
+    const channels = await Promise.all([
+      Notifications.getNotificationChannelAsync(BOOKING_REQUEST_CHANNEL_ID),
+      Notifications.getNotificationChannelAsync(BOOKING_UPDATES_CHANNEL_ID),
+    ]);
+    if (channels.some((channel) => channel?.importance === Notifications.AndroidImportance.NONE)) {
+      return "channel-blocked";
+    }
   }
+  return "registered";
 }
 
 export async function unregisterBarberPushNotifications() {
+  registrationGeneration += 1;
+  if (registrationInFlight) {
+    try {
+      await registrationInFlight;
+    } catch (error) {
+      console.error("Could not complete push registration before sign-out:", error instanceof Error ? error.message : String(error));
+    }
+  }
   const token = cachedToken;
   cachedToken = null;
   try {
@@ -98,8 +135,8 @@ export async function unregisterBarberPushNotifications() {
     } else {
       await clearPushToken();
     }
-  } catch {
-    // Best-effort cleanup on logout.
+  } catch (error) {
+    console.error("Could not unregister push notifications on sign-out:", error instanceof Error ? error.message : String(error));
   }
 }
 

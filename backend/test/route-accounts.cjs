@@ -28,7 +28,7 @@ async function main() {
       );
       CREATE TABLE "Appointment" (
         id TEXT PRIMARY KEY, "shopId" TEXT NOT NULL, status "AppointmentStatus" NOT NULL,
-        "paymentStatus" "AppointmentPaymentStatus" NOT NULL, "completedAt" TIMESTAMPTZ(3),
+        "paymentStatus" "AppointmentPaymentStatus" NOT NULL, "completedAt" TIMESTAMPTZ(3), "isWalkIn" BOOLEAN NOT NULL DEFAULT false,
         "payoutManualReview" BOOLEAN NOT NULL DEFAULT false, "razorpayOrderId" TEXT,
         "razorpayPaymentId" TEXT, "paymentAmountPaise" INTEGER, "paymentAdvancePaise" INTEGER,
         "paymentPlatformFeePaise" INTEGER, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -282,14 +282,19 @@ async function main() {
     const settlement = { ownerId: 'barber', bookingIds: ['booking17'], paymentIds: ['pay_17'], amountPaise: 10000, reference: 'upi-ref-17' };
     await assert.rejects(() => transfers.recordManualSettlement(settlement, 'admin'), /Disable Route transfers/);
     config.set('ROUTE_TRANSFERS_ENABLED', 'false');
+    await addBooking(20);
+    await db.query('UPDATE "Appointment" SET "isWalkIn" = true WHERE id = $1', ['booking20']);
+    await assert.rejects(() => transfers.recordManualSettlement({ ...settlement, bookingIds: ['booking20'], paymentIds: ['pay_20'] }, 'admin'), /booking changed/);
+    await db.query('UPDATE "Appointment" SET status = $1 WHERE id = $2', ['CANCELLED', 'booking20']);
     await assert.rejects(() => transfers.recordManualSettlement({ ...settlement, amountPaise: 9999 }, 'admin'), /amount changed/);
     await assert.rejects(() => transfers.recordManualSettlement({ ...settlement, paymentIds: ['pay_wrong'] }, 'admin'), /booking changed/);
+    settlement.reference = 'Manually paid; no reference provided';
     const beforeManual = transferRequests.length;
     await transfers.recordManualSettlement(settlement, 'admin');
     await assert.rejects(() => transfers.recordManualSettlement(settlement, 'admin'), /already settled or reserved/);
     assert.equal(transferRequests.length, beforeManual);
     const history = await transfers.manualSettlements();
-    assert.equal(history.history[0].manualReference, 'upi-ref-17');
+    assert.equal(history.history[0].manualReference, 'Manually paid; no reference provided');
     assert.equal(history.history[0].requestedById, 'admin');
     assert.equal(history.groups[0].pendingPaise, 10000);
     const concurrent = await Promise.allSettled([

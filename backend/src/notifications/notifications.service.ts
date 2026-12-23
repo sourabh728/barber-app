@@ -14,10 +14,13 @@ export type CreateNotificationInput = {
   channelId?: string;
   /** Extra data payload for the client. */
   data?: Record<string, string>;
+  /** Maximum delivery delay in seconds. */
+  ttl?: number;
 };
 
 type ExpoPushTicket = {
   status?: string;
+  id?: string;
   message?: string;
   details?: { error?: string };
 };
@@ -47,6 +50,11 @@ export class NotificationsService {
         appointmentId: input.appointmentId ?? null,
         channelId: input.channelId ?? 'booking-requests',
         data: input.data,
+        ttl: input.ttl,
+      }).catch((error: unknown) => {
+        this.logger.error(
+          `Could not send push to user ${input.userId}: ${error instanceof Error ? error.message : String(error)}`,
+        );
       });
     }
 
@@ -104,6 +112,7 @@ export class NotificationsService {
       appointmentId?: string | null;
       channelId?: string;
       data?: Record<string, string>;
+      ttl?: number;
     },
   ) {
     const user = await this.prisma.user.findUnique({
@@ -112,6 +121,7 @@ export class NotificationsService {
     });
     const token = user?.expoPushToken?.trim();
     if (!token) {
+      this.logger.warn(`No push token registered for user ${userId}`);
       return { sent: false as const, reason: 'no_token' as const };
     }
 
@@ -120,10 +130,11 @@ export class NotificationsService {
       sound: 'default' as const,
       priority: 'high' as const,
       channelId: payload.channelId ?? 'booking-requests',
+      ...(payload.ttl !== undefined ? { ttl: payload.ttl } : {}),
       title: payload.title,
       body: payload.body,
       data: {
-        type: payload.data?.type ?? 'NEW_BOOKING_REQUEST',
+        type: payload.data?.type ?? 'NOTIFICATION',
         href: payload.href ?? '/',
         appointmentId: payload.appointmentId ?? '',
         ...payload.data,
@@ -160,14 +171,18 @@ export class NotificationsService {
           ticket.details?.error === 'DeviceNotRegistered' ||
           ticket.message?.includes('not a registered push notification recipient')
         ) {
-          await this.prisma.user.update({
-            where: { id: userId },
+          await this.prisma.user.updateMany({
+            where: { id: userId, expoPushToken: token },
             data: { expoPushToken: null },
           });
         }
         return { sent: false as const, reason: 'expo_error' as const };
       }
 
+      if (ticket?.status !== 'ok' || typeof ticket.id !== 'string' || !ticket.id) {
+        this.logger.warn(`Invalid Expo push response for user ${userId}`);
+        return { sent: false as const, reason: 'expo_error' as const };
+      }
       return { sent: true as const };
     } catch (error) {
       this.logger.warn(

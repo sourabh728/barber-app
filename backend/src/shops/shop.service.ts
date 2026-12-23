@@ -2192,6 +2192,7 @@ export class ShopService {
       appointmentId: appointment.id,
       push: true,
       channelId: 'booking-requests',
+      ttl: Math.max(0, Math.floor((appointment.createdAt.getTime() + 60_000 - Date.now()) / 1000)),
       data: {
         type: 'NEW_BOOKING_REQUEST',
         appointmentId: appointment.id,

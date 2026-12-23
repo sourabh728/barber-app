@@ -23,7 +23,8 @@ const DAY_MS = 24 * 60 * 60_000;
 const BARBER_MINIMUM_PAISE = 50_000;
 const VPA_MAXIMUM_PAISE = 10_000_000;
 
-function validManualBooking(booking: {
+export function validManualBooking(booking: {
+  isWalkIn: boolean;
   completedAt: Date | null;
   payoutManualReview: boolean;
   razorpayPaymentId: string | null;
@@ -33,6 +34,7 @@ function validManualBooking(booking: {
   paymentPlatformFeePaise: number | null;
 }) {
   return (
+    !booking.isWalkIn &&
     !!booking.completedAt &&
     booking.completedAt <= new Date() &&
     !booking.payoutManualReview &&
@@ -51,6 +53,7 @@ function validManualBooking(booking: {
 
 const manualBookingSelect = {
   id: true,
+  isWalkIn: true,
   status: true,
   paymentStatus: true,
   completedAt: true,
@@ -257,6 +260,7 @@ export class RouteTransfersService implements OnModuleInit, OnModuleDestroy {
       where: {
         status: AppointmentStatus.COMPLETED,
         paymentStatus: AppointmentPaymentStatus.PAID,
+        isWalkIn: false,
       },
       select: manualBookingSelect,
       orderBy: [{ completedAt: 'asc' }, { id: 'asc' }],

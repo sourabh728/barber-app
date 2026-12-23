@@ -3,6 +3,8 @@ import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,6 +22,7 @@ import { useSession } from "@/context/session-provider";
 import { deleteCurrentAccount } from "@/services/auth-api";
 import { getAdminErrorMessage } from "@/services/admin-api";
 import { showAppAlert } from "@/utils/app-alert";
+import { registerBarberPushNotifications } from "@/services/push-notifications";
 
 const OPTIONS: {
   value: AppearancePreference;
@@ -47,6 +50,47 @@ export default function SettingsScreen() {
   const { preference, setPreference } = useAppearance();
   const { user, signOut } = useSession();
   const [deleting, setDeleting] = useState(false);
+  const [checkingNotifications, setCheckingNotifications] = useState(false);
+  const [notificationStatus, setNotificationStatus] = useState(
+    "Enable booking alerts and other app notifications.",
+  );
+
+  async function enableNotifications() {
+    setCheckingNotifications(true);
+    try {
+      const result = await registerBarberPushNotifications();
+      if (result === "registered") {
+        setNotificationStatus("Device registered. Check device sound and notification settings.");
+      } else if (result === "permission-denied" || result === "channel-blocked") {
+        setNotificationStatus("Notifications are blocked in device settings.");
+        showAppAlert(
+          "Enable notifications",
+          "Allow Trimshim notifications and turn on booking alerts in your device settings.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Open settings", onPress: () => {
+              void Linking.openSettings().catch(() => {
+                showAppAlert("Could not open settings", "Open your device settings and allow notifications for Trimshim.");
+              });
+            } },
+          ],
+        );
+      } else if (result === "unsupported") {
+        setNotificationStatus("Push notifications are available in the mobile app.");
+      } else {
+        setNotificationStatus("Notification setup was cancelled. Try again.");
+      }
+    } catch (error) {
+      console.error("Could not enable push notifications:", error instanceof Error ? error.message : String(error));
+      setNotificationStatus("Could not enable notifications. Check your connection and try again.");
+      showAppAlert(
+        "Notifications unavailable",
+        "Could not register this device for notifications. Check your internet connection and try again. Contact support if it continues.",
+      );
+    } finally {
+      setCheckingNotifications(false);
+    }
+  }
 
   function confirmDeleteAccount() {
     showAppAlert(
@@ -189,6 +233,29 @@ export default function SettingsScreen() {
             );
           })}
         </View>
+        {Platform.OS !== "web" ? (
+          <>
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 28 }]}>
+              Notifications
+            </Text>
+            <TouchableOpacity
+              style={[styles.card, styles.optionRow, { backgroundColor: colors.backgroundCard, borderColor: colors.border }]}
+              onPress={() => void enableNotifications()}
+              disabled={checkingNotifications}
+              accessibilityRole="button"
+              accessibilityLabel="Enable notifications"
+            >
+              <View style={[styles.optionIcon, { backgroundColor: colors.backgroundMuted }]}>
+                <Ionicons name="notifications-outline" size={22} color={colors.primary} />
+              </View>
+              <View style={styles.optionCopy}>
+                <Text style={[styles.optionTitle, { color: colors.text }]}>Enable notifications</Text>
+                <Text style={[styles.optionSubtitle, { color: colors.textSecondary }]}>{notificationStatus}</Text>
+              </View>
+              {checkingNotifications ? <ActivityIndicator color={colors.primary} /> : <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />}
+            </TouchableOpacity>
+          </>
+        ) : null}
         {user && user.role !== "ADMIN" ? (
           <>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 28 }]}>

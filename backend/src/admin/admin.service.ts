@@ -4,6 +4,7 @@ import {
     NotFoundException,
     OnModuleInit,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import QRCode from 'qrcode';
 import {
@@ -58,6 +59,7 @@ export function buildAlertSummary(alert: {
 }
 
 import { PrismaService } from '../prisma/prisma.service';
+import { validManualBooking } from '../payout-methods/route-transfers.service';
 import { buildShopQrValue } from '../verification/qr-tokens';
 import { pointsToNumber, roundPoints } from '../verification/scoring';
 import {
@@ -83,7 +85,10 @@ function toDateOnlyUtc(dateKey: string): Date {
 
 @Injectable()
 export class AdminService implements OnModuleInit {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
   async listPaymentHistoryShops() {
     const paidBookings = {
@@ -112,7 +117,7 @@ export class AdminService implements OnModuleInit {
     }
     const shop = await this.prisma.shop.findUnique({
       where: { id: shopId },
-      select: { id: true, name: true },
+      select: { id: true, name: true, ownerId: true },
     });
     if (!shop) throw new NotFoundException('Shop not found.');
     const pageSize = 50;
@@ -137,13 +142,64 @@ export class AdminService implements OnModuleInit {
         startTime: true,
         endTime: true,
         status: true,
+        isWalkIn: true,
+        completedAt: true,
+        payoutManualReview: true,
+        razorpayOrderId: true,
+        paymentPlatformFeePaise: true,
       },
     });
+    const pageBookings = bookings.slice(0, pageSize);
+    const items = await this.prisma.routeTransferItem.findMany({
+      where: {
+        appointmentId: { in: pageBookings.map((booking) => booking.id) },
+        kind: 'BARBER',
+      },
+      select: {
+        appointmentId: true,
+        amountPaise: true,
+        transfer: { select: { status: true, createdAt: true } },
+      },
+    });
+    const transfers = new Map(items.map((item) => [item.appointmentId, item]));
+    const manualEnabled = this.config.get<string>('ROUTE_TRANSFERS_ENABLED') !== 'true';
     return {
       shop,
       page,
       hasMore: bookings.length > pageSize,
-      bookings: bookings.slice(0, pageSize),
+      manualEnabled,
+      bookings: pageBookings.map((booking) => {
+        const transfer = transfers.get(booking.id);
+        const eligible =
+          booking.status === AppointmentStatus.COMPLETED &&
+          validManualBooking(booking);
+        return {
+          id: booking.id,
+          customerName: booking.customerName,
+          paymentAdvancePaise: booking.paymentAdvancePaise,
+          paymentAmountPaise: booking.paymentAmountPaise,
+          paymentConfirmedAt: booking.paymentConfirmedAt,
+          razorpayPaymentId: booking.razorpayPaymentId,
+          createdAt: booking.createdAt,
+          date: booking.date,
+          startTime: booking.startTime,
+          endTime: booking.endTime,
+          status: booking.status,
+          settlement: transfer
+            ? {
+                status: transfer.transfer.status,
+                amountPaise: transfer.amountPaise,
+                recordedAt: transfer.transfer.createdAt,
+                canSettle: false,
+              }
+            : {
+                status: eligible ? (manualEnabled ? 'READY' : 'ROUTE_ENABLED') : 'REVIEW',
+                amountPaise: null,
+                recordedAt: null,
+                canSettle: manualEnabled && eligible,
+              },
+        };
+      }),
     };
   }
 

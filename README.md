@@ -84,6 +84,37 @@ entire app. If an existing local Android project has a `tools:node="remove"`
 entry for camera permission, update or regenerate its manifest before building.
 This permission change requires a new native build, not just an EAS update.
 
+## Booking push notifications
+
+Booking requests use high-priority, audible notifications when the barber's
+app is backgrounded or closed. The phone controls the banner, sound and
+delivery; this is not a full-screen phone call or continuous ringtone. A request
+can expire after 60 seconds. Users can use Settings > Enable notifications to
+grant permission or open device settings. Do not rely on push as guaranteed
+delivery.
+
+Android push requires Firebase Cloud Messaging before building:
+
+1. In Firebase Console, create or select a project and add an Android app with
+   package `com.barberapp1.app`. Download its `google-services.json` into the
+   project root.
+2. The app config points to `google-services.json` in the project root. Ensure
+   this file is available to EAS Build.
+3. Configure an FCM v1 service-account key in Expo's Android production
+   credentials using `eas credentials` or the Expo dashboard. Keep the
+   service-account private key out of Git and chat. It is not the same file as
+   `google-services.json`.
+4. Deploy the backend and build a new Android app bundle. Test on a real phone:
+   allow notifications, leave the barber signed in, put the app in the
+   background or close it, then create a booking from another account. Verify
+   the sound, notification tap and booking screen. Check device notification
+   settings, network, Firebase and Expo credentials if it does not arrive.
+
+Expo accepts a push ticket before it attempts provider delivery; a ticket alone
+does not prove a phone received it. Existing backend logs report immediate send
+errors. iOS also requires APNs credentials and separate device testing.
+See the [Expo FCM setup guide](https://docs.expo.dev/push-notifications/fcm-credentials/).
+
 ## Android UPI checkout
 
 New bookings, including walk-ins, require a total of at least ₹50. Bookings
@@ -148,6 +179,11 @@ payout; reconcile cancellations, refunds and prior transfers separately. Payment
 confirmation time is recorded by the app from this deployment onward and is
 not a bank settlement date. Apply the payment confirmation time migration before
 deploying the backend; earlier payment confirmation times remain unavailable.
+For eligible completed bookings, the green Settle button records a payment the
+administrator has already sent manually; it does not transfer money. Check
+refunds, earlier payments and the recipient before paying. Settled bookings are
+grey; reserved Route transfers and incomplete records require review. Manual
+recording is disabled while `ROUTE_TRANSFERS_ENABLED=true`.
 The Overview report still counts walk-ins as bookings, but excludes their prices
 from booking value and estimated online fees. Those estimates are not receipts.
 

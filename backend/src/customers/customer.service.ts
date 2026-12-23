@@ -399,6 +399,9 @@ export class CustomerService {
       body: `${appointment.customerName} cancelled their booking for ${appointment.serviceName} on ${formatDateOnly(appointment.date)}.${appointment.paymentStatus === AppointmentPaymentStatus.PAID ? ' The Razorpay advance was paid; a shop/admin must process the refund manually.' : ''}`,
       href: '/barber/appointments',
       appointmentId: appointment.id,
+      push: true,
+      channelId: 'booking-updates',
+      data: { type: 'BOOKING_CANCELLED' },
     });
 
     return serializeCustomerAppointment(appointment);

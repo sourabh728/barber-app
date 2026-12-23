@@ -24,6 +24,7 @@
     },
     "android": {
       "package": "com.barberapp1.app",
+      "googleServicesFile": "google-services.json",
       "versionCode": 10,
       "adaptiveIcon": {
         "backgroundColor": "#F1F2F6",

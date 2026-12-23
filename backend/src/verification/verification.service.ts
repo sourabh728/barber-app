@@ -205,6 +205,9 @@ export class VerificationService {
       body: `${appointment.customerName} has arrived for ${appointment.serviceName} at ${appointment.startTime}.`,
       href: '/barber/appointments',
       appointmentId: appointment.id,
+      push: true,
+      channelId: 'booking-updates',
+      data: { type: 'CUSTOMER_ARRIVED' },
     });
 
     await this.audit({
@@ -373,6 +376,9 @@ export class VerificationService {
         body: `Your service at ${shop.name} has started.`,
         href: '/history',
         appointmentId: appointment.id,
+        push: true,
+        channelId: 'booking-updates',
+        data: { type: 'SERVICE_STARTED' },
       });
     }
 

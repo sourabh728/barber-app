@@ -12,6 +12,7 @@ const { JwtAuthGuard } = require('../src/auth/guards/jwt-auth.guard');
 const { RolesGuard } = require('../src/auth/guards/roles.guard');
 const { ValidationPipe } = require('@nestjs/common');
 const { Test } = require('@nestjs/testing');
+const { ConfigService } = require('@nestjs/config');
 
 async function main() {
   const db = new PGlite();
@@ -78,7 +79,7 @@ async function main() {
     assert.equal((await service.getMine('owner-1')).status, 'IN_REVIEW');
     await service.review('admin-1', id, { decision: 'APPROVED', revision: 2 });
     assert.equal((await service.getMine('owner-1')).status, 'APPROVED');
-    const admin = new AdminService(prisma);
+    const admin = new AdminService(prisma, new ConfigService());
     await assert.rejects(() => admin.createShopQrCode('Shop Two', 'shop-2'), /Approve/);
     const firstQr = await admin.createShopQrCode('Shop One', 'shop-1');
     const nextQr = await admin.createShopQrCode('Replacement', 'shop-1');

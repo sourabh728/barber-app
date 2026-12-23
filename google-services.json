@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "707820089252",
+    "project_id": "trimshim-88d40",
+    "storage_bucket": "trimshim-88d40.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:707820089252:android:2a8fd03d3b37c49d421b31",
+        "android_client_info": {
+          "package_name": "com.barberapp1.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDx3DcD2u6RPRpckb0xpiOLpvVwfqPD5Bc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
