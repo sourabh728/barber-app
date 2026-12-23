@@ -31,6 +31,8 @@ describe('Google sign-in', () => {
       update: jest.fn(),
       create: jest.fn(),
     },
+    authSession: { deleteMany: jest.fn() },
+    $transaction: jest.fn(),
   };
   const jwt = { signAsync: jest.fn().mockResolvedValue('session-token') };
   const config = {
@@ -64,6 +66,7 @@ describe('Google sign-in', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    prisma.$transaction.mockImplementation((callback: (tx: typeof prisma) => unknown) => callback(prisma));
     mockVerifyToken.mockResolvedValue(googlePayload(' Person@Example.com '));
     const module = await Test.createTestingModule({
       providers: [
@@ -166,6 +169,7 @@ describe('Google sign-in', () => {
       ...user,
       password: await bcrypt.hash('correct-password', 4),
     });
+
     await expect(
       service.login({
         email: 'PERSON@example.com',
@@ -178,5 +182,18 @@ describe('Google sign-in', () => {
     await expect(
       service.login({ email: user.email, password: 'wrong-password' }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('revokes renewable sessions when the admin resets a password', async () => {
+    mockVerifyToken.mockResolvedValueOnce(googlePayload(PLATFORM_ADMIN_EMAIL));
+    prisma.user.findUnique.mockResolvedValue({ ...user, email: PLATFORM_ADMIN_EMAIL, role: UserRole.ADMIN });
+    await service.resetPasswordWithGoogle({ idToken: 'google-token', newPassword: 'new-password' });
+    expect(prisma.authSession.deleteMany).toHaveBeenCalledWith({ where: { userId: user.id } });
+  });
+
+  it('revokes renewable sessions when a password is changed in the profile', async () => {
+    prisma.user.findUnique.mockResolvedValue({ ...user, shops: [] });
+    await service.updateProfile(user.id, { password: 'new-password' });
+    expect(prisma.authSession.deleteMany).toHaveBeenCalledWith({ where: { userId: user.id } });
   });
 });

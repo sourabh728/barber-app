@@ -8,7 +8,7 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
-import { isAxiosError } from "axios";
+import { isAxiosError, type InternalAxiosRequestConfig } from "axios";
 import { router } from "expo-router";
 
 import { PLATFORM_ADMIN_EMAIL } from "@/constants/platform-admin";
@@ -19,10 +19,33 @@ import {
   type SessionUser,
 } from "@/services/auth-api";
 import { unregisterBarberPushNotifications } from "@/services/push-notifications";
-import { useStorageState } from "@/hooks/use-storage-state";
+import { getStorageItemAsync, setStorageItemAsync, useStorageState } from "@/hooks/use-storage-state";
+import { createPersistentSession, refreshPersistentSession, revokePersistentSession } from "@/services/persistent-session";
+import { showAppAlert } from "@/utils/app-alert";
 
 const SESSION_STORAGE_KEY = "accessToken";
 const USER_STORAGE_KEY = "sessionUser";
+const REFRESH_STORAGE_KEY = "refreshToken";
+
+type SessionRequest = InternalAxiosRequestConfig & {
+  _sessionRetried?: boolean;
+  _sessionGeneration?: number;
+};
+
+async function createAndStoreSession(accessToken: string) {
+  const persistent = await createPersistentSession(accessToken);
+  try {
+    await setStorageItemAsync(REFRESH_STORAGE_KEY, persistent.refreshToken, { strict: true });
+  } catch (error) {
+    try {
+      await revokePersistentSession(persistent.refreshToken);
+    } catch {
+      console.error("Could not revoke an unstored session.");
+    }
+    throw error;
+  }
+  return persistent;
+}
 
 const SessionContext = createContext<{
   signIn: (accessToken: string, user: SessionUser) => Promise<void>;
@@ -79,96 +102,167 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [isValidating, setIsValidating] = useState(true);
   const didValidate = useRef(false);
+  const refreshTokenRef = useRef<string | null>(null);
+  const refreshInFlight = useRef<Promise<string> | null>(null);
+  const generation = useRef(0);
+  const storedState = useRef({ session, storedUserJson });
+
+  useEffect(() => {
+    storedState.current = { session, storedUserJson };
+  }, [session, storedUserJson]);
 
   useEffect(() => {
     if (isLoadingStorage || isLoadingUser) {
       return;
     }
 
-    if (didValidate.current) {
-      setIsValidating(false);
-      return;
+    async function clearSession() {
+      generation.current += 1;
+      refreshTokenRef.current = null;
+      refreshInFlight.current = null;
+      try {
+        await setStorageItemAsync(REFRESH_STORAGE_KEY, null, { strict: true });
+      } catch {
+        console.error("Could not remove the saved session.");
+        showAppAlert("Session storage error", "The saved session could not be removed from this device.");
+      }
+      clearApiAccessToken();
+      setUser(null);
+      setSession(null);
+      setStoredUserJson(null);
     }
 
+    const requestInterceptorId = api.interceptors.request.use((request) => {
+      (request as SessionRequest)._sessionGeneration = generation.current;
+      return request;
+    });
+    const interceptorId = api.interceptors.response.use(
+      (response) => response,
+      async (error: unknown) => {
+        if (!isAxiosError(error) || error.response?.status !== 401 || !error.config) {
+          return Promise.reject(error);
+        }
+        const request = error.config as SessionRequest;
+        if (request._sessionGeneration !== generation.current) {
+          return Promise.reject(error);
+        }
+        const url = request.url ?? "";
+        if (
+          url.includes("/auth/login") ||
+          url.includes("/auth/google") ||
+          url.includes("/auth/register")
+        ) {
+          return Promise.reject(error);
+        }
+        if (request._sessionRetried) {
+          await clearSession();
+          return Promise.reject(error);
+        }
+        const refreshToken = refreshTokenRef.current;
+        if (!refreshToken) {
+          await clearSession();
+          return Promise.reject(error);
+        }
+        const startedAt = generation.current;
+        try {
+          if (!refreshInFlight.current) {
+            const pending = refreshPersistentSession(refreshToken);
+            refreshInFlight.current = pending;
+            void pending.finally(() => {
+              if (refreshInFlight.current === pending) refreshInFlight.current = null;
+            }).catch(() => undefined);
+          }
+          const accessToken = await refreshInFlight.current;
+          if (startedAt !== generation.current) return Promise.reject(error);
+          setApiAccessToken(accessToken);
+          setSession(accessToken);
+          request._sessionRetried = true;
+          request.headers.set("Authorization", `Bearer ${accessToken}`);
+          return api.request(request);
+        } catch (refreshError) {
+          if (
+            startedAt === generation.current &&
+            isAxiosError(refreshError) &&
+            (refreshError.response?.status === 401 || refreshError.response?.status === 400)
+          ) {
+            await clearSession();
+          }
+          return Promise.reject(refreshError);
+        }
+      },
+    );
+
+    const ejectInterceptors = () => {
+      api.interceptors.request.eject(requestInterceptorId);
+      api.interceptors.response.eject(interceptorId);
+    };
+    if (didValidate.current) {
+      return ejectInterceptors;
+    }
     didValidate.current = true;
 
     async function restoreSession() {
-      if (!session) {
-        clearApiAccessToken();
-        setUser(null);
-        setStoredUserJson(null);
-        setIsValidating(false);
-        return;
-      }
-
-      setApiAccessToken(session);
-      const cachedUser = parseStoredUser(storedUserJson);
-      if (cachedUser) {
-        setUser(cachedUser);
-      }
-
       try {
+        const { session: storedSession, storedUserJson: storedUser } = storedState.current;
+        refreshTokenRef.current = await getStorageItemAsync(REFRESH_STORAGE_KEY);
+        if (!storedSession && !refreshTokenRef.current) {
+          clearApiAccessToken();
+          setUser(null);
+          setStoredUserJson(null);
+          return;
+        }
+
+        const cachedUser = parseStoredUser(storedUser);
+        if (cachedUser) setUser(cachedUser);
+        if (storedSession) setApiAccessToken(storedSession);
+        if (refreshTokenRef.current) {
+          const accessToken = await refreshPersistentSession(refreshTokenRef.current);
+          setApiAccessToken(accessToken);
+          setSession(accessToken);
+        }
         const me = await fetchCurrentUser();
         const nextUser = sessionUserFromMe(me);
         setUser(nextUser);
         setStoredUserJson(JSON.stringify(nextUser));
-      } catch (error) {
-        if (isAxiosError(error) && error.response?.status === 401) {
-          clearApiAccessToken();
-          setUser(null);
-          setSession(null);
-          setStoredUserJson(null);
+        if (!refreshTokenRef.current && storedSession) {
+          const persistent = await createAndStoreSession(storedSession);
+          refreshTokenRef.current = persistent.refreshToken;
+          setApiAccessToken(persistent.accessToken);
+          setSession(persistent.accessToken);
         }
-        // Network/server errors: keep the stored token (and cached user if any)
-        // so the same device stays signed in.
+      } catch (error) {
+        if (
+          isAxiosError(error) &&
+          (error.response?.status === 401 ||
+            (refreshTokenRef.current && error.response?.status === 400))
+        ) {
+          await clearSession();
+        } else {
+          console.error("Could not restore or upgrade the session.");
+        }
       } finally {
         setIsValidating(false);
       }
     }
 
     void restoreSession();
+    return ejectInterceptors;
   }, [
     isLoadingStorage,
     isLoadingUser,
-    session,
     setSession,
     setStoredUserJson,
-    storedUserJson,
   ]);
-
-  useEffect(() => {
-    const interceptorId = api.interceptors.response.use(
-      (response) => response,
-      (error) => {
-        if (isAxiosError(error) && error.response?.status === 401) {
-          const url = error.config?.url ?? "";
-          const isAuthAttempt =
-            url.includes("/auth/login") ||
-            url.includes("/auth/google") ||
-            url.includes("/auth/register");
-
-          if (!isAuthAttempt && session) {
-            clearApiAccessToken();
-            setUser(null);
-            setSession(null);
-            setStoredUserJson(null);
-          }
-        }
-
-        return Promise.reject(error);
-      },
-    );
-
-    return () => {
-      api.interceptors.response.eject(interceptorId);
-    };
-  }, [session, setSession, setStoredUserJson]);
 
   const signIn = useCallback(
     async (accessToken: string, nextUser: SessionUser) => {
-      setApiAccessToken(accessToken);
+      const persistent = await createAndStoreSession(accessToken);
+      generation.current += 1;
+      refreshInFlight.current = null;
+      refreshTokenRef.current = persistent.refreshToken;
+      setApiAccessToken(persistent.accessToken);
       setUser(nextUser);
-      setSession(accessToken);
+      setSession(persistent.accessToken);
       setStoredUserJson(JSON.stringify(nextUser));
     },
     [setSession, setStoredUserJson],
@@ -179,6 +273,24 @@ export function SessionProvider({ children }: PropsWithChildren) {
       await unregisterBarberPushNotifications();
     } catch {
       // Best-effort; still sign out locally.
+    }
+    const refreshToken = refreshTokenRef.current;
+    try {
+      await setStorageItemAsync(REFRESH_STORAGE_KEY, null, { strict: true });
+    } catch {
+      showAppAlert("Could not sign out", "Your saved session could not be removed. Please try again.");
+      return;
+    }
+    generation.current += 1;
+    refreshTokenRef.current = null;
+    refreshInFlight.current = null;
+    if (refreshToken) {
+      try {
+        await revokePersistentSession(refreshToken);
+      } catch {
+        console.error("Could not revoke the session.");
+        showAppAlert("Sign-out warning", "This device was signed out, but the server could not revoke the session. Please contact support.");
+      }
     }
     clearApiAccessToken();
     setUser(null);

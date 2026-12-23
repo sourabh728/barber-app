@@ -507,6 +507,7 @@ export class PaymentsService {
         data: {
           paymentStatus: AppointmentPaymentStatus.PAID,
           razorpayPaymentId: paymentId,
+          paymentConfirmedAt: new Date(),
         },
       });
       if (updated.count !== 1) {

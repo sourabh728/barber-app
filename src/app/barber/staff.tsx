@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -14,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView, KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { showAppAlert } from "@/utils/app-alert";
 
@@ -456,12 +456,14 @@ export default function BarberStaffScreen() {
         <Pressable style={styles.modalBackdrop} onPress={closeModal}>
           <KeyboardAvoidingView
             behavior="padding"
+            automaticOffset
             style={styles.modalAvoid}
           >
             <Pressable
               style={styles.modalSheet}
               onPress={(e) => e.stopPropagation()}
             >
+              <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled">
               <Text style={styles.modalTitle}>
                 {editingStaff ? "Edit Staff Member" : "Add Staff Member"}
               </Text>
@@ -632,6 +634,7 @@ export default function BarberStaffScreen() {
               >
                 <Text style={styles.modalCloseText}>Cancel</Text>
               </TouchableOpacity>
+              </KeyboardAwareScrollView>
             </Pressable>
           </KeyboardAvoidingView>
         </Pressable>
@@ -847,10 +850,13 @@ const styles = StyleSheet.create({
   },
 
   modalAvoid: {
-    width: "100%",
+    flex: 1,
+    justifyContent: "flex-end",
   },
 
   modalSheet: {
+    maxHeight: "100%",
+    flexShrink: 1,
     backgroundColor: "#14141F",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,

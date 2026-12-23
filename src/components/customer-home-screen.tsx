@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -332,6 +333,7 @@ export function CustomerHomeScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <FlatList
+        renderScrollComponent={(props) => <KeyboardAwareScrollView {...props} bottomOffset={24} />}
         data={shops}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}

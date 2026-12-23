@@ -20,6 +20,7 @@ import { showAppAlert } from "@/utils/app-alert";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import {
     ActivityIndicator,
     RefreshControl,
@@ -439,8 +440,10 @@ export default function AdminDashboardScreen() {
         </View>
       ) : null}
 
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -569,7 +572,7 @@ export default function AdminDashboardScreen() {
                     value={report.totals.shopsWithBookings}
                   />
                   <StatCard
-                    label="Payment total"
+                    label="Booking value"
                     value={formatInr(report.totals.paymentTotalInr)}
                     tone="good"
                   />
@@ -595,6 +598,8 @@ export default function AdminDashboardScreen() {
                   />
                 </View>
                 <Text style={styles.help}>
+                  Booking value and estimated fees exclude walk-ins and are not
+                  amounts received.{"\n"}
                   Payment mode:{" "}
                   {report.paymentMode === "PAY_AT_SHOP"
                     ? "Pay at shop"
@@ -628,7 +633,7 @@ export default function AdminDashboardScreen() {
                         <Text style={styles.shopStatNum}>
                           {formatInr(shop.paymentTotalInr)}
                         </Text>
-                        <Text style={styles.shopStatLabel}>payment</Text>
+                        <Text style={styles.shopStatLabel}>booking value</Text>
                         <Text style={styles.shopStatNum}>{shop.points}</Text>
                         <Text style={styles.shopStatLabel}>points</Text>
                       </View>
@@ -1044,7 +1049,7 @@ export default function AdminDashboardScreen() {
             )}
           </>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

@@ -12,6 +12,8 @@ import { AdminService } from '../admin/admin.service';
 import { AccountDeletionService } from '../prisma/account-deletion.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { AuthSessionService } from './auth-session.service';
+import { LegalConsentService } from './legal-consent.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 
@@ -32,6 +34,8 @@ describe('account deletion routes', () => {
       providers: [
         RolesGuard,
         { provide: AuthService, useValue: {} },
+        { provide: AuthSessionService, useValue: {} },
+        { provide: LegalConsentService, useValue: {} },
         { provide: AdminService, useValue: {} },
         { provide: AccountDeletionService, useValue: { deleteAccount } },
       ],

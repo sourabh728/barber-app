@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -72,6 +73,7 @@ function Dropdown({
         transparent
         onRequestClose={close}
       >
+        <KeyboardAvoidingView style={styles.modalAvoid} behavior="padding" automaticOffset>
         <Pressable style={styles.backdrop} onPress={close} />
         <SafeAreaView style={styles.sheet} edges={["bottom"]}>
           <View style={styles.sheetHeader}>
@@ -116,6 +118,7 @@ function Dropdown({
             )}
           />
         </SafeAreaView>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );
@@ -250,11 +253,13 @@ const styles = StyleSheet.create({
   value: { color: "#111", fontSize: 16 },
   placeholder: { color: "#777", fontSize: 16 },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)" },
+  modalAvoid: { flex: 1 },
   sheet: {
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: "70%",
+    flexShrink: 1,
     padding: 16,
   },
   sheetHeader: {

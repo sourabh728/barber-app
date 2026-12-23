@@ -32,6 +32,18 @@ model User {
   payoutMethod  BarberPayoutMethod?
   routeAccount  RouteAccount?
   legalConsents LegalConsent[]
+  authSessions  AuthSession[]
+}
+
+model AuthSession {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
 }
 
 model LegalConsent {
@@ -310,6 +322,8 @@ model Appointment {
   paymentStatus AppointmentPaymentStatus @default(NOT_REQUIRED)
   razorpayOrderId String? @unique
   razorpayPaymentId String? @unique
+  /// When the server first confirmed capture; null for payments recorded before tracking.
+  paymentConfirmedAt DateTime? @db.Timestamptz(3)
   paymentAmountPaise Int?
   /// Breakdown of paymentAmountPaise (advance + platform fee + gateway fee)
   paymentAdvancePaise Int?

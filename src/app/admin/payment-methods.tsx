@@ -4,13 +4,13 @@ import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { showAppAlert } from "@/utils/app-alert";
 import {
@@ -110,7 +110,8 @@ export default function AdminPaymentMethodsScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}
@@ -187,7 +188,7 @@ export default function AdminPaymentMethodsScreen() {
             ) : null}
           </View>
         ))}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

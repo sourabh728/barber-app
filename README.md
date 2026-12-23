@@ -135,6 +135,22 @@ After manual UPI approval, administrators can assign or change a shop QR from
 the payment review page. Replaced shop QR codes remain valid. Apply the
 multiple-shop-QR migration before deploying this feature.
 
+Mobile sessions renew while the app is used and expire after 365 days of
+inactivity. Signing out revokes the device session when the server is reachable;
+password changes revoke renewable sessions. Deploy the auth-sessions migration
+and backend before releasing the updated app. Existing valid sessions are
+upgraded when the updated app opens online; expired sessions require sign-in.
+Older app versions continue to use their existing access-token expiry.
+
+The web admin's Shop payment history lists captured online payments by shop,
+excluding walk-ins. The barber share is the original advance, not an outstanding
+payout; reconcile cancellations, refunds and prior transfers separately. Payment
+confirmation time is recorded by the app from this deployment onward and is
+not a bank settlement date. Apply the payment confirmation time migration before
+deploying the backend; earlier payment confirmation times remain unavailable.
+The Overview report still counts walk-ins as bookings, but excludes their prices
+from booking value and estimated online fees. Those estimates are not receipts.
+
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
 ## Get a fresh project

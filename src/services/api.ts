@@ -70,7 +70,7 @@ api.interceptors.response.use(
       url.includes("/admin/settings") ||
       url.includes("/admin/overview");
 
-    if (!shouldSkip && error && error.response && error.response.status >= 400) {
+    if (!shouldSkip && error && error.response && error.response.status >= 400 && error.response.status !== 401) {
       try {
         await create({
           baseURL: apiBaseUrl,

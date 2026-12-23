@@ -117,6 +117,7 @@
           <button class="nav-button" data-section="notifications">Notifications <span id="notification-count"></span></button>
           <button class="nav-button" data-section="maintenance">Maintenance</button>
           <button class="nav-button" data-section="qr-codes">Shop QR codes</button>
+          <button class="nav-button" data-section="payment-history">Shop payment history</button>
         </nav>
         <main>
           <div id="global-message" aria-live="polite"></div>
@@ -239,6 +240,13 @@
             </form>
             <div class="panel"><div class="toolbar"><input id="qr-search" type="search" placeholder="Search by name or linked shop…" aria-label="Search QR codes" /><button id="print-qr" class="secondary" type="button">Print visible</button></div><div id="qr-content" class="loading">Loading QR codes…</div></div>
           </section>
+          <section id="section-payment-history" class="section">
+            <div class="page-head"><div><h1>Shop payment history</h1><div class="subtle">Successful online booking payments only. Walk-ins are excluded.</div></div></div>
+            <div class="panel">
+              <p class="help">The barber share is the original online advance, not the balance currently owed. It does not account for cancellations, refunds or previous payouts. Confirmed time is when this app recorded payment success, not the bank deposit time; older payments may not have it. Times are in India time (IST).</p>
+              <div id="payment-history-content" class="loading">Select this section to load payments.</div>
+            </div>
+          </section>
         </main>
       </div>
     </div>
@@ -246,7 +254,7 @@
       (() => {
         const tokenKey = "trimshim-admin-token";
         const $ = (id) => document.getElementById(id);
-        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), qrShop: null, report: null, payoutReviews: [], routeReviews: [], adminRoute: null, routeLoaded: false, manualSettlements: null, notifications: [], notificationCount: 0 };
+        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), qrShop: null, report: null, payoutReviews: [], routeReviews: [], adminRoute: null, routeLoaded: false, manualSettlements: null, notifications: [], notificationCount: 0, paymentHistoryRequest: 0, paymentHistoryShop: null, paymentHistoryPage: 0 };
         const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
         const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
         const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -279,6 +287,9 @@
 
         function signOut() {
           clearQrAssignment();
+          state.paymentHistoryRequest++;
+          state.paymentHistoryShop = null;
+          $("payment-history-content").textContent = "Select this section to load payments.";
           state.token = null;
           sessionStorage.removeItem(tokenKey);
           state.routeReviews = [];
@@ -353,9 +364,59 @@
         document.querySelectorAll(".nav-button").forEach((button) => button.addEventListener("click", () => {
           document.querySelectorAll(".nav-button").forEach((item) => item.classList.toggle("active", item === button));
           document.querySelectorAll(".section").forEach((section) => section.classList.toggle("active", section.id === `section-${button.dataset.section}`));
+          if (button.dataset.section === "payment-history") loadPaymentHistoryShops();
         }));
         $("sign-out").addEventListener("click", signOut);
-        $("refresh").addEventListener("click", () => loadDashboard().catch((error) => showMessage(error.message)));
+        $("refresh").addEventListener("click", () => {
+          loadDashboard().catch((error) => showMessage(error.message));
+          if ($("section-payment-history").classList.contains("active")) {
+            if (state.paymentHistoryShop) loadShopPaymentHistory(state.paymentHistoryShop, state.paymentHistoryPage);
+            else loadPaymentHistoryShops();
+          }
+        });
+
+        const paymentDateTime = (value) => value
+          ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
+          : "Not recorded";
+        const paise = (value) => value == null ? "Not recorded" : `₹${(value / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+        async function loadPaymentHistoryShops() {
+          state.paymentHistoryShop = null;
+          const request = ++state.paymentHistoryRequest;
+          $("payment-history-content").textContent = "Loading shops…";
+          try {
+            const shops = await api("/admin/payment-history/shops");
+            if (request !== state.paymentHistoryRequest) return;
+            $("payment-history-content").innerHTML = shops.length
+              ? `<div class="table-wrap"><table><thead><tr><th>Shop</th><th>Successful payments</th></tr></thead><tbody>${shops.map((shop) => `<tr><td><button class="nav-button payment-history-shop" type="button" data-id="${escapeHtml(shop.id)}">${escapeHtml(shop.name)}</button><br><span class="subtle">${escapeHtml(shop.city)}</span></td><td>${shop.paymentCount}</td></tr>`).join("")}</tbody></table></div>`
+              : '<div class="empty">No shops have successful online booking payments yet.</div>';
+          } catch (error) {
+            if (request === state.paymentHistoryRequest) $("payment-history-content").textContent = `Could not load payment history: ${error.message}`;
+          }
+        }
+
+        async function loadShopPaymentHistory(shopId, page = 0) {
+          state.paymentHistoryShop = shopId;
+          state.paymentHistoryPage = page;
+          const request = ++state.paymentHistoryRequest;
+          $("payment-history-content").textContent = "Loading bookings…";
+          try {
+            const result = await api(`/admin/payment-history/shops/${encodeURIComponent(shopId)}?page=${page}`);
+            if (request !== state.paymentHistoryRequest) return;
+            const rows = result.bookings;
+            $("payment-history-content").innerHTML = `<button type="button" class="secondary payment-history-back">← All shops</button><h2 style="margin-top:16px">${escapeHtml(result.shop.name)}</h2>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Customer</th><th>Original barber share</th><th>Booking created (IST)</th><th>Slot date &amp; time</th><th>Payment confirmed (IST)</th><th>Paid online</th><th>Booking status</th><th>Payment ID</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${escapeHtml(row.customerName)}</td><td>${paise(row.paymentAdvancePaise)}</td><td>${escapeHtml(paymentDateTime(row.createdAt))}</td><td>${escapeHtml(row.date.slice(0, 10))}<br>${escapeHtml(row.startTime)}–${escapeHtml(row.endTime)}</td><td>${escapeHtml(paymentDateTime(row.paymentConfirmedAt))}</td><td>${paise(row.paymentAmountPaise)}</td><td>${escapeHtml(row.status)}</td><td>${escapeHtml(row.razorpayPaymentId || "Not recorded")}</td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">No payments on this page.</div>'}<div class="form-row" style="margin-top:14px"><button type="button" class="secondary payment-history-prev" ${page === 0 ? "disabled" : ""}>Previous</button><span>Page ${page + 1}</span><button type="button" class="secondary payment-history-next" ${result.hasMore ? "" : "disabled"}>Next</button></div>`;
+          } catch (error) {
+            if (request === state.paymentHistoryRequest) $("payment-history-content").innerHTML = `<button type="button" class="secondary payment-history-back">← All shops</button><div class="error-banner">${escapeHtml(error.message)}</div>`;
+          }
+        }
+
+        $("payment-history-content").addEventListener("click", (event) => {
+          const shop = event.target.closest(".payment-history-shop");
+          if (shop) return void loadShopPaymentHistory(shop.dataset.id);
+          if (event.target.closest(".payment-history-back")) return void loadPaymentHistoryShops();
+          if (event.target.closest(".payment-history-prev") && state.paymentHistoryPage > 0) return void loadShopPaymentHistory(state.paymentHistoryShop, state.paymentHistoryPage - 1);
+          if (event.target.closest(".payment-history-next")) return void loadShopPaymentHistory(state.paymentHistoryShop, state.paymentHistoryPage + 1);
+        });
 
         function renderPayoutReviews() {
           const rows = state.payoutReviews;
@@ -773,9 +834,9 @@
           const t = report.totals;
           const mode = report.paymentMode === "PAY_AT_SHOP" ? "Pay at shop" : report.paymentMode === "ONLINE_FEE_REST_AT_SHOP" ? `${money(report.bookingFeeInr)} online + rest at shop` : `${report.bookingFeeInr}% online + rest at shop`;
           const rows = report.shops || [];
-          $("report-content").innerHTML = `<p class="help">${escapeHtml(report.from)} → ${escapeHtml(report.to)} · Payment mode: ${escapeHtml(mode)}</p><div class="grid" style="margin-top:12px">${[
-            ["Bookings", t.bookings], ["Shops active", t.shopsWithBookings], ["Payment total", money(t.paymentTotalInr)], ["Online fees (est.)", money(t.estimatedOnlineFeesInr)], ["Points", t.points], ["Confirmed", t.byStatus.CONFIRMED || 0], ["Rejected", t.byStatus.REJECTED || 0], ["Pending", t.byStatus.PENDING || 0],
-          ].map(([label, value]) => `<div class="card"><div class="metric-label">${label}</div><div class="metric-value">${value}</div></div>`).join("")}</div><h3>By shop</h3>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Shop</th><th>Bookings</th><th>Confirmed</th><th>Rejected</th><th>Pending</th><th>Payment</th><th>Points</th></tr></thead><tbody>${rows.map((s) => `<tr><td><strong>${escapeHtml(s.shopName)}</strong><span class="subtle">${escapeHtml([s.city, s.state].filter(Boolean).join(", ") || "—")}</span></td><td>${s.bookings}</td><td>${s.byStatus.CONFIRMED || 0}</td><td>${s.byStatus.REJECTED || 0}</td><td>${s.byStatus.PENDING || 0}</td><td>${money(s.paymentTotalInr)}</td><td>${s.points}</td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">No bookings in this range.</div>'}`;
+          $("report-content").innerHTML = `<p class="help">${escapeHtml(report.from)} → ${escapeHtml(report.to)} · Payment mode: ${escapeHtml(mode)}. Booking value and estimated fees exclude walk-ins; they are not amounts received.</p><div class="grid" style="margin-top:12px">${[
+            ["Bookings", t.bookings], ["Shops active", t.shopsWithBookings], ["Booking value", money(t.paymentTotalInr)], ["Online fees (est.)", money(t.estimatedOnlineFeesInr)], ["Points", t.points], ["Confirmed", t.byStatus.CONFIRMED || 0], ["Rejected", t.byStatus.REJECTED || 0], ["Pending", t.byStatus.PENDING || 0],
+          ].map(([label, value]) => `<div class="card"><div class="metric-label">${label}</div><div class="metric-value">${value}</div></div>`).join("")}</div><h3>By shop</h3>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Shop</th><th>Bookings</th><th>Confirmed</th><th>Rejected</th><th>Pending</th><th>Booking value</th><th>Points</th></tr></thead><tbody>${rows.map((s) => `<tr><td><strong>${escapeHtml(s.shopName)}</strong><span class="subtle">${escapeHtml([s.city, s.state].filter(Boolean).join(", ") || "—")}</span></td><td>${s.bookings}</td><td>${s.byStatus.CONFIRMED || 0}</td><td>${s.byStatus.REJECTED || 0}</td><td>${s.byStatus.PENDING || 0}</td><td>${money(s.paymentTotalInr)}</td><td>${s.points}</td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">No bookings in this range.</div>'}`;
         }
 
         async function loadReport(from, to) {

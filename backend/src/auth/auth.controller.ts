@@ -17,6 +17,7 @@ import { Request } from 'express';
 import { createImageUploadOptions } from '../common/upload';
 import { AccountDeletionService } from '../prisma/account-deletion.service';
 import { AuthService } from './auth.service';
+import { AuthSessionService } from './auth-session.service';
 import { LegalConsentService } from './legal-consent.service';
 import { AcceptLegalConsentDto } from './dto/accept-legal-consent.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -27,6 +28,7 @@ import {
 } from './dto/google-id-token.dto';
 import { GoogleLoginDto } from './dto/google-login.dto';
 import { LoginDto } from './dto/login.dto';
+import { SessionTokenDto } from './dto/session-token.dto';
 import { RegisterBarberDto } from './dto/register-barber.dto';
 import { RegisterDto } from './dto/register.dto';
 // import { ResendOtpDto } from './dto/resend-otp.dto';
@@ -45,6 +47,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly accountDeletion: AccountDeletionService,
     private readonly legalConsent: LegalConsentService,
+    private readonly sessions: AuthSessionService,
   ) {}
 
   @Post('register')
@@ -101,6 +104,22 @@ export class AuthController {
   @Post('google/sign-in')
   signInWithGoogle(@Body() dto: GoogleIdTokenDto) {
     return this.authService.signInWithGoogle(dto);
+  }
+
+  @Post('session')
+  @UseGuards(JwtAuthGuard)
+  createSession(@Req() req: AuthenticatedRequest) {
+    return this.sessions.create(req.user.userId);
+  }
+
+  @Post('session/refresh')
+  refreshSession(@Body() dto: SessionTokenDto) {
+    return this.sessions.refresh(dto.refreshToken);
+  }
+
+  @Post('session/logout')
+  revokeSession(@Body() dto: SessionTokenDto) {
+    return this.sessions.revoke(dto.refreshToken);
   }
 
   @Get('me')

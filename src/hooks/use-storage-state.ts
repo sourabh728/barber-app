@@ -4,6 +4,13 @@ import { Platform } from "react-native";
 
 type UseStateHook<T> = [[boolean, T | null], (value: T | null) => void];
 
+export async function getStorageItemAsync(key: string) {
+  if (Platform.OS === "web") {
+    return localStorage.getItem(key);
+  }
+  return SecureStore.getItemAsync(key);
+}
+
 function useAsyncState<T>(
   initialValue: [boolean, T | null] = [true, null],
 ): UseStateHook<T> {
@@ -16,7 +23,11 @@ function useAsyncState<T>(
   ) as UseStateHook<T>;
 }
 
-export async function setStorageItemAsync(key: string, value: string | null) {
+export async function setStorageItemAsync(
+  key: string,
+  value: string | null,
+  options?: { strict?: boolean },
+) {
   if (Platform.OS === "web") {
     try {
       if (value === null) {
@@ -26,6 +37,7 @@ export async function setStorageItemAsync(key: string, value: string | null) {
       }
     } catch (error) {
       console.error("Local storage is unavailable:", error);
+      if (options?.strict) throw error;
     }
     return;
   }

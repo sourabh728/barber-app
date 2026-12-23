@@ -205,6 +205,7 @@ describe('PaymentsService', () => {
         AppointmentPaymentStatus.PENDING as AppointmentPaymentStatus,
       razorpayOrderId: 'order_test123',
       razorpayPaymentId: null as string | null,
+      paymentConfirmedAt: null as Date | null,
       paymentAmountPaise: 5323,
       customerName: 'Customer',
       serviceName: 'Haircut',
@@ -247,14 +248,17 @@ describe('PaymentsService', () => {
           .mockResolvedValue({}),
       },
       appointment: {
-        updateMany: jest.fn().mockImplementation(() => {
-          if (state.paymentStatus === AppointmentPaymentStatus.PAID) {
-            return { count: 0 };
-          }
-          state.paymentStatus = AppointmentPaymentStatus.PAID;
-          state.razorpayPaymentId = 'pay_test123';
-          return { count: 1 };
-        }),
+        updateMany: jest
+          .fn()
+          .mockImplementation(({ data }: { data: { paymentConfirmedAt: Date } }) => {
+            if (state.paymentStatus === AppointmentPaymentStatus.PAID) {
+              return { count: 0 };
+            }
+            state.paymentStatus = AppointmentPaymentStatus.PAID;
+            state.razorpayPaymentId = 'pay_test123';
+            state.paymentConfirmedAt = data.paymentConfirmedAt;
+            return { count: 1 };
+          }),
         findUnique: jest.fn().mockImplementation(() => ({ ...state })),
         findUniqueOrThrow: jest.fn().mockImplementation(() => ({ ...state })),
       },
@@ -353,6 +357,8 @@ describe('PaymentsService', () => {
     await expect(
       service.refreshAppointmentPayment('customer-1', 'appointment-1'),
     ).resolves.toEqual({ paymentStatus: AppointmentPaymentStatus.PAID });
+    expect(state.paymentConfirmedAt).toBeInstanceOf(Date);
+    const confirmedAt = state.paymentConfirmedAt;
     expect(notificationCreate).toHaveBeenCalledTimes(1);
     expect(notificationCreate.mock.calls[0]?.[0].data).toMatchObject({
       userId: 'shop-owner',
@@ -366,6 +372,7 @@ describe('PaymentsService', () => {
       paymentDto,
     );
     expect(notificationCreate).toHaveBeenCalledTimes(1);
+    expect(state.paymentConfirmedAt).toBe(confirmedAt);
   });
 
   it('authenticates and deduplicates captured webhooks even before checkout returns', async () => {

@@ -1,9 +1,11 @@
 import {
     Body,
     Controller,
+    DefaultValuePipe,
     Delete,
     Get,
     Param,
+    ParseIntPipe,
     Patch,
     Post,
     Query,
@@ -71,6 +73,19 @@ export class AdminController {
   @Get('bookings-report')
   bookingsReport(@Query() query: BookingsReportQueryDto) {
     return this.adminService.getBookingsReport(query.from, query.to);
+  }
+
+  @Get('payment-history/shops')
+  paymentHistoryShops() {
+    return this.adminService.listPaymentHistoryShops();
+  }
+
+  @Get('payment-history/shops/:shopId')
+  paymentHistory(
+    @Param('shopId') shopId: string,
+    @Query('page', new DefaultValuePipe(0), ParseIntPipe) page: number,
+  ) {
+    return this.adminService.getShopPaymentHistory(shopId, page);
   }
 
   @Get('settings')

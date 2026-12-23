@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Linking,
   Modal,
   Pressable,
@@ -15,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView, KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -680,13 +680,14 @@ export default function BarberAppointmentsScreen() {
         <Pressable style={styles.modalBackdrop} onPress={closeModal}>
           <KeyboardAvoidingView
             behavior="padding"
+            automaticOffset
             style={styles.modalAvoid}
           >
             <Pressable
               style={styles.modalSheet}
               onPress={(e) => e.stopPropagation()}
             >
-              <ScrollView keyboardShouldPersistTaps="handled">
+              <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled">
                 <Text style={styles.modalTitle}>Add Appointment</Text>
                 <Text style={styles.modalSubtitle}>
                   For {formatDateLabel(selectedDate)}
@@ -879,7 +880,7 @@ export default function BarberAppointmentsScreen() {
                 >
                   <Text style={styles.modalCloseText}>Cancel</Text>
                 </TouchableOpacity>
-              </ScrollView>
+              </KeyboardAwareScrollView>
             </Pressable>
           </KeyboardAvoidingView>
         </Pressable>
@@ -1169,10 +1170,12 @@ const styles = StyleSheet.create({
   },
 
   modalAvoid: {
-    width: "100%",
+    flex: 1,
+    justifyContent: "flex-end",
   },
 
   modalSheet: {
+    flexShrink: 1,
     backgroundColor: "#14141F",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,

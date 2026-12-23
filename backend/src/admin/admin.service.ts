@@ -7,6 +7,7 @@ import {
 import * as bcrypt from 'bcrypt';
 import QRCode from 'qrcode';
 import {
+    AppointmentPaymentStatus,
     AppointmentStatus,
     PaymentMode,
     PayoutReviewStatus,
@@ -83,6 +84,68 @@ function toDateOnlyUtc(dateKey: string): Date {
 @Injectable()
 export class AdminService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listPaymentHistoryShops() {
+    const paidBookings = {
+      paymentStatus: AppointmentPaymentStatus.PAID,
+      isWalkIn: false,
+    };
+    const shops = await this.prisma.shop.findMany({
+      where: { appointments: { some: paidBookings } },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        city: true,
+        _count: { select: { appointments: { where: paidBookings } } },
+      },
+    });
+    return shops.map(({ _count, ...shop }) => ({
+      ...shop,
+      paymentCount: _count.appointments,
+    }));
+  }
+
+  async getShopPaymentHistory(shopId: string, page: number) {
+    if (!Number.isSafeInteger(page) || page < 0 || page > 100000) {
+      throw new BadRequestException('Invalid payment history page.');
+    }
+    const shop = await this.prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { id: true, name: true },
+    });
+    if (!shop) throw new NotFoundException('Shop not found.');
+    const pageSize = 50;
+    const bookings = await this.prisma.appointment.findMany({
+      where: {
+        shopId,
+        paymentStatus: AppointmentPaymentStatus.PAID,
+        isWalkIn: false,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: page * pageSize,
+      take: pageSize + 1,
+      select: {
+        id: true,
+        customerName: true,
+        paymentAdvancePaise: true,
+        paymentAmountPaise: true,
+        paymentConfirmedAt: true,
+        razorpayPaymentId: true,
+        createdAt: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        status: true,
+      },
+    });
+    return {
+      shop,
+      page,
+      hasMore: bookings.length > pageSize,
+      bookings: bookings.slice(0, pageSize),
+    };
+  }
 
   async listBarbers() {
     return this.prisma.user.findMany({
@@ -780,6 +843,7 @@ export class AdminService implements OnModuleInit {
         shopId: true,
         status: true,
         priceInr: true,
+        isWalkIn: true,
         bookingScore: true,
         shop: { select: { id: true, name: true, city: true, state: true } },
       },
@@ -809,12 +873,23 @@ export class AdminService implements OnModuleInit {
 
     let totalBookings = 0;
     let paymentTotalInr = 0;
+    let billableCount = 0;
     let totalPoints = 0;
     const totalsByStatus = emptyStatus();
 
     for (const appt of appointments) {
       totalBookings += 1;
-      paymentTotalInr += appt.priceInr;
+      if (!appt.isWalkIn) {
+        paymentTotalInr += appt.priceInr;
+        if (
+          appt.status === AppointmentStatus.PENDING ||
+          appt.status === AppointmentStatus.CONFIRMED ||
+          appt.status === AppointmentStatus.IN_PROGRESS ||
+          appt.status === AppointmentStatus.COMPLETED
+        ) {
+          billableCount += 1;
+        }
+      }
       totalsByStatus[appt.status] = (totalsByStatus[appt.status] ?? 0) + 1;
       if (appt.bookingScore != null) {
         totalPoints += pointsToNumber(appt.bookingScore) ?? 0;
@@ -837,18 +912,12 @@ export class AdminService implements OnModuleInit {
       }
       row.bookings += 1;
       row.byStatus[appt.status] = (row.byStatus[appt.status] ?? 0) + 1;
-      row.paymentTotalInr += appt.priceInr;
+      if (!appt.isWalkIn) row.paymentTotalInr += appt.priceInr;
       if (appt.bookingScore != null) {
         row.points += pointsToNumber(appt.bookingScore) ?? 0;
         row.scoredBookings += 1;
       }
     }
-
-    const billableCount =
-      (totalsByStatus.PENDING ?? 0) +
-      (totalsByStatus.CONFIRMED ?? 0) +
-      (totalsByStatus.IN_PROGRESS ?? 0) +
-      (totalsByStatus.COMPLETED ?? 0);
 
     const estimatedOnlineFeesInr =
       settings.paymentMode === PaymentMode.ONLINE_FEE_REST_AT_SHOP

@@ -6,7 +6,6 @@ import {
     Modal,
     Platform,
     Pressable,
-    ScrollView,
     StyleSheet,
     Text,
     TextInput,
@@ -14,6 +13,7 @@ import {
     Vibration,
     View,
 } from "react-native";
+import { KeyboardAwareScrollView, KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -201,6 +201,7 @@ export function WalkInBookingDialog({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
+        <KeyboardAvoidingView style={styles.modalAvoid} behavior="padding" automaticOffset>
         <Pressable
           style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}
           onPress={(event) => event.stopPropagation()}
@@ -214,7 +215,8 @@ export function WalkInBookingDialog({
           {loading ? (
             <ActivityIndicator color="#0B5A47" style={{ marginVertical: 24 }} />
           ) : (
-            <ScrollView
+            <KeyboardAwareScrollView
+              bottomOffset={24}
               style={styles.scroll}
               contentContainerStyle={styles.scrollContent}
               keyboardShouldPersistTaps="handled"
@@ -362,9 +364,10 @@ export function WalkInBookingDialog({
                   <Text style={styles.saveText}>Book walk-in</Text>
                 )}
               </TouchableOpacity>
-            </ScrollView>
+            </KeyboardAwareScrollView>
           )}
         </Pressable>
+        </KeyboardAvoidingView>
       </Pressable>
     </Modal>
   );
@@ -376,8 +379,10 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     backgroundColor: "rgba(15, 23, 42, 0.45)",
   },
+  modalAvoid: { flex: 1, justifyContent: "flex-end" },
   sheet: {
-    maxHeight: "88%",
+    maxHeight: "100%",
+    flexShrink: 1,
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,

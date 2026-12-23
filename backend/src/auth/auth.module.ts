@@ -9,6 +9,7 @@ import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
 import { RolesGuard } from './guards/roles.guard';
 import { LegalConsentService } from './legal-consent.service';
+import { AuthSessionService } from './auth-session.service';
 
 @Module({
   imports: [
@@ -27,6 +28,6 @@ import { LegalConsentService } from './legal-consent.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, RolesGuard, LegalConsentService],
+  providers: [AuthService, JwtStrategy, RolesGuard, LegalConsentService, AuthSessionService],
 })
 export class AuthModule {}

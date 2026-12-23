@@ -10,6 +10,7 @@ import {
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, View } from "react-native";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { BarberIncomingCallHost } from "@/components/barber-incoming-call-host";
@@ -53,13 +54,15 @@ function ThemedApp() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <AppearanceProvider>
-        <SessionProvider>
-          <SplashScreenController />
-          <ThemedApp />
-          <AppAlertHost />
-        </SessionProvider>
-      </AppearanceProvider>
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent preload={false}>
+        <AppearanceProvider>
+          <SessionProvider>
+            <SplashScreenController />
+            <ThemedApp />
+            <AppAlertHost />
+          </SessionProvider>
+        </AppearanceProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

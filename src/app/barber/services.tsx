@@ -12,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView, KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { showAppAlert } from "@/utils/app-alert";
 
@@ -196,9 +197,11 @@ export default function BarberServicesScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={modalOpen} transparent animationType="slide">
+      <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setModalOpen(false)}>
+          <KeyboardAvoidingView style={styles.modalAvoid} behavior="padding" automaticOffset>
           <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
+            <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled">
             <Text style={styles.sheetTitle}>
               {editing ? "Edit service" : "New service"}
             </Text>
@@ -242,7 +245,9 @@ export default function BarberServicesScreen() {
                 <Text style={styles.saveText}>Save</Text>
               )}
             </TouchableOpacity>
+            </KeyboardAwareScrollView>
           </Pressable>
+          </KeyboardAvoidingView>
         </Pressable>
       </Modal>
     </SafeAreaView>
@@ -308,7 +313,10 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     backgroundColor: "rgba(15,23,42,0.45)",
   },
+  modalAvoid: { flex: 1, justifyContent: "flex-end" },
   sheet: {
+    maxHeight: "100%",
+    flexShrink: 1,
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,

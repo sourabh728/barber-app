@@ -442,12 +442,15 @@ export class AuthService {
 
     const hashedPassword = await bcrypt.hash(dto.newPassword, 10);
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        password: hashedPassword,
-        emailVerified: true,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          password: hashedPassword,
+          emailVerified: true,
+        },
+      });
+      await tx.authSession.deleteMany({ where: { userId: user.id } });
     });
 
     return {
@@ -750,10 +753,14 @@ export class AuthService {
       return this.getProfile(userId);
     }
 
-    await this.prisma.user.update({
-      where: { id: userId },
-      data,
-    });
+    if (data.password) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: userId }, data });
+        await tx.authSession.deleteMany({ where: { userId } });
+      });
+    } else {
+      await this.prisma.user.update({ where: { id: userId }, data });
+    }
 
     // OTP disabled — do not send verification codes on email change.
     // if (data.emailVerified === false && nextEmail) {

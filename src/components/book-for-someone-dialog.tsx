@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView, KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export type SameTimeApprovedInfo = {
@@ -74,10 +75,12 @@ export function BookForSomeoneDialog({
       onRequestClose={busy ? undefined : onClose}
     >
       <Pressable style={styles.backdrop} onPress={busy ? undefined : onClose}>
+        <KeyboardAvoidingView style={styles.modalAvoid} behavior="padding" automaticOffset>
         <Pressable
           style={[styles.card, { marginBottom: Math.max(insets.bottom, 16) }]}
           onPress={(event) => event.stopPropagation()}
         >
+          <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.cardContent}>
           <View style={styles.iconWrap}>
             <Ionicons name="people" size={40} color="#0B5A47" />
           </View>
@@ -175,7 +178,9 @@ export function BookForSomeoneDialog({
               </TouchableOpacity>
             </>
           )}
+          </KeyboardAwareScrollView>
         </Pressable>
+        </KeyboardAvoidingView>
       </Pressable>
     </Modal>
   );
@@ -188,6 +193,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
   },
+  modalAvoid: { flex: 1, justifyContent: "center" },
 
   card: {
     backgroundColor: "#FFFFFF",
@@ -195,10 +201,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingTop: 28,
     paddingBottom: 18,
-    alignItems: "center",
+    maxHeight: "100%",
+    flexShrink: 1,
     borderWidth: 1,
     borderColor: "#D1FAE5",
   },
+  cardContent: { alignItems: "center" },
 
   iconWrap: {
     width: 72,
