@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Modal,
@@ -47,6 +47,7 @@ import {
 } from "@/services/shop-staff-api";
 import { showAppAlert } from "@/utils/app-alert";
 import { AppAlertHost } from "@/components/app-alert-host";
+import { accountSetupMessage } from "@/utils/account-setup";
 
 const SLOT_BLOCK_MINUTES = 45;
 
@@ -292,18 +293,12 @@ export function BarberHomeScreen() {
     null,
   );
   const [shopMissing, setShopMissing] = useState(false);
-  const [accountDetailsMissing, setAccountDetailsMissing] = useState(false);
+  const [accountMessage, setAccountMessage] = useState<string | null>(null);
   const [acceptTarget, setAcceptTarget] = useState<ShopAppointment | null>(
     null,
   );
   const [assignStaffId, setAssignStaffId] = useState<string | null>(null);
   const [activeStaff, setActiveStaff] = useState<ShopStaff[]>([]);
-
-  useEffect(() => {
-    if (shopMissing) {
-      router.replace("/barber/shop-setup");
-    }
-  }, [router, shopMissing]);
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -315,7 +310,7 @@ export function BarberHomeScreen() {
 
     try {
       const profile = await fetchCurrentUser();
-      setAccountDetailsMissing(!profile.phone || !profile.hasPassword);
+      setAccountMessage(accountSetupMessage(profile));
       if (!profile.shop) {
         setShopMissing(true);
         return;
@@ -529,6 +524,23 @@ export function BarberHomeScreen() {
     );
   };
 
+  const accountCard = accountMessage ? (
+    <TouchableOpacity
+      style={[styles.setupCard, styles.setupItem, styles.setupItemTodo]}
+      onPress={() => router.push("/edit-profile")}
+      accessibilityRole="button"
+    >
+      <Ionicons name="alert-circle" size={18} color="#DC2626" />
+      <View style={styles.setupItemCopy}>
+        <Text style={[styles.setupItemLabel, styles.setupItemLabelTodo]}>
+          Complete your account
+        </Text>
+        <Text style={styles.setupItemHint}>{accountMessage}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+    </TouchableOpacity>
+  ) : null;
+
   if (loading && !schedule) {
     return (
       <View style={[styles.centered, { paddingTop: insets.top }]}>
@@ -549,6 +561,15 @@ export function BarberHomeScreen() {
             <HomeQrButton role="BARBER" color="#0B5A47" shopMissing />
           </View>
           <View style={styles.titleRule} />
+          {error ? (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorText}>{error}</Text>
+              <TouchableOpacity onPress={() => void loadDashboard()}>
+                <Text style={styles.errorRetry}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {accountCard}
           <View style={styles.setupCard}>
             <Text style={styles.setupTitle}>Set up your shop</Text>
             <Text style={styles.setupHint}>
@@ -591,8 +612,9 @@ export function BarberHomeScreen() {
           <HomeQrButton role="BARBER" color="#0B5A47" shopMissing={shopMissing} />
         </View>
         <View style={styles.titleRule} />
+        {accountCard}
 
-        {setupProgress && (setupProgress.percent < 100 || accountDetailsMissing) ? (
+        {setupProgress && setupProgress.percent < 100 ? (
           <View style={styles.setupCard}>
             <View style={styles.setupHeader}>
               <Text style={styles.setupTitle}>Shop setup</Text>
@@ -637,22 +659,6 @@ export function BarberHomeScreen() {
                 <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
               </TouchableOpacity>
             ))}
-            {accountDetailsMissing ? (
-              <TouchableOpacity
-                style={[styles.setupItem, styles.setupItemTodo]}
-                onPress={() => router.push("/edit-profile")}
-                accessibilityRole="button"
-              >
-                <Ionicons name="alert-circle" size={18} color="#DC2626" />
-                <View style={styles.setupItemCopy}>
-                  <Text style={[styles.setupItemLabel, styles.setupItemLabelTodo]}>
-                    Complete your account
-                  </Text>
-                  <Text style={styles.setupItemHint}>Add your mobile number and password</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
-              </TouchableOpacity>
-            ) : null}
           </View>
         ) : null}
 

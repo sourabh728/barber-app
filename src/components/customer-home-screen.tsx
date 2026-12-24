@@ -43,6 +43,7 @@ import {
 import { showAppAlert } from "@/utils/app-alert";
 import { nextBookingToPay } from "@/utils/booking-payment-prompt";
 import { customerServiceQrBookingId } from "@/utils/customer-service-qr";
+import { accountSetupMessage } from "@/utils/account-setup";
 
 const PAGE_SIZE = 20;
 
@@ -273,16 +274,8 @@ export function CustomerHomeScreen() {
     }, [customerId]),
   );
 
-  useEffect(() => {
-    if (
-      profile &&
-      (!profile.phone || !profile.hasPassword)
-    ) {
-      router.replace("/edit-profile");
-    }
-  }, [profile, router]);
-
   const firstName = customerFirstName(user?.name);
+  const accountMessage = profile ? accountSetupMessage(profile) : null;
   const hasActiveFilter = Boolean(selectedCity || selectedState);
   const showSuggestions =
     !favoritesOnly &&
@@ -384,7 +377,7 @@ export function CustomerHomeScreen() {
               <HomeQrButton role="CUSTOMER" color={colors.tint} serviceBookingId={serviceBookingId} />
             </View>
 
-            {profile && (!profile.phone || !profile.hasPassword) ? (
+            {accountMessage ? (
               <TouchableOpacity
                 style={styles.reminderCard}
                 onPress={() => router.push("/edit-profile")}
@@ -393,7 +386,7 @@ export function CustomerHomeScreen() {
                 <View style={styles.reminderCopy}>
                   <Text style={styles.reminderTitle}>Complete your profile</Text>
                   <Text style={styles.reminderMeta}>
-                    Add {!profile.phone && !profile.hasPassword ? "your mobile number and password" : !profile.phone ? "your mobile number" : "a password"}.
+                    {accountMessage}
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />

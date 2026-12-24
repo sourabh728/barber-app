@@ -45,6 +45,7 @@ type FormState = {
   phone: string;
   password: string;
   hasPassword: boolean;
+  hasShop: boolean;
   photoUrl: string | null;
   shopName: string;
   shopDescription: string;
@@ -64,6 +65,7 @@ const emptyForm: FormState = {
   phone: "",
   password: "",
   hasPassword: true,
+  hasShop: false,
   photoUrl: null,
   shopName: "",
   shopDescription: "",
@@ -85,6 +87,7 @@ function formFromProfile(profile: CurrentUserResponse): FormState {
     phone: profile.phone ?? "",
     password: "",
     hasPassword: profile.hasPassword,
+    hasShop: Boolean(shop),
     photoUrl: profile.photoUrl ?? null,
     shopName: shop?.name ?? "",
     shopDescription: shop?.description ?? "",
@@ -259,7 +262,7 @@ export default function EditProfileScreen() {
       return;
     }
 
-    if (isBarber) {
+    if (isBarber && form.hasShop) {
       const shopPhoneError = phoneValidationError(shopPhone, {
         label: "Shop phone",
       });
@@ -309,7 +312,7 @@ export default function EditProfileScreen() {
         }
       }
 
-      if (isBarber) {
+      if (isBarber && form.hasShop) {
         await updateMyShop({
           name: form.shopName.trim(),
           description: form.shopDescription.trim() || undefined,
@@ -323,7 +326,8 @@ export default function EditProfileScreen() {
         });
       }
 
-      const refreshed = isBarber ? await fetchCurrentUser() : updatedProfile;
+      const refreshed =
+        isBarber && form.hasShop ? await fetchCurrentUser() : updatedProfile;
       setForm(formFromProfile(refreshed));
       updateUser(sessionUserFromMe(refreshed));
       setSuccessMessage("Profile updated successfully.");
@@ -361,7 +365,7 @@ export default function EditProfileScreen() {
             </View>
 
             <Text style={styles.subtitle}>
-              {isBarber
+              {isBarber && form.hasShop
                 ? "Update your account and shop details."
                 : "Update your account details."}
             </Text>
@@ -470,7 +474,7 @@ export default function EditProfileScreen() {
                   </TouchableOpacity>
                 </View>
 
-                {isBarber ? (
+                {isBarber && form.hasShop ? (
                   <>
                     <Text style={[styles.sectionTitle, styles.sectionSpacing]}>
                       Shop
