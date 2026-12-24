@@ -31,6 +31,7 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [checked, setChecked] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef(0);
   const submitting = useRef(false);
@@ -55,6 +56,7 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
   const reload = () => {
     setStatus(null);
     setChecked(false);
+    setExpanded(false);
     setLoading(true);
     setError("");
     void load();
@@ -90,12 +92,19 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
   return (
     <Modal visible animationType="fade" onRequestClose={() => {}}>
       <SafeAreaView style={styles.screen}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
           <Text style={styles.title}>
             {status?.required && status.document.role === "BARBER"
               ? "Barber terms & conditions"
               : "Terms & conditions"}
           </Text>
+        </View>
+        <ScrollView
+          style={styles.termsScroll}
+          contentContainerStyle={styles.content}
+          alwaysBounceVertical={false}
+          showsVerticalScrollIndicator={expanded}
+        >
           {loading ? (
             <ActivityIndicator color="#0B5A47" />
           ) : status?.required ? (
@@ -103,10 +112,17 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
               <Text style={styles.intro}>
                 Please review and accept before continuing.
               </Text>
+              <TouchableOpacity
+                onPress={() => setExpanded((value) => !value)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
+              >
+                <Text style={styles.link}>{expanded ? "Show less" : "Know more"}</Text>
+              </TouchableOpacity>
               {status.document.terms.map((term) => (
                 <View key={term.title} style={styles.term}>
                   <Text style={styles.heading}>{term.title}</Text>
-                  <Text style={styles.body}>{term.body}</Text>
+                  {expanded ? <Text style={styles.body}>{term.body}</Text> : null}
                 </View>
               ))}
               <TouchableOpacity
@@ -121,6 +137,12 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
               >
                 <Text style={styles.link}>Read Privacy Policy</Text>
               </TouchableOpacity>
+            </>
+          ) : null}
+        </ScrollView>
+        <View style={styles.footer}>
+          {status?.required ? (
+            <>
               <TouchableOpacity
                 style={styles.checkboxRow}
                 onPress={() => setChecked((value) => !value)}
@@ -130,10 +152,10 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
               >
                 <Ionicons
                   name={checked ? "checkbox" : "square-outline"}
-                  size={24}
+                  size={28}
                   color="#0B5A47"
                 />
-                <Text style={styles.body}>
+                <Text style={styles.agreement}>
                   I agree to the Terms & Conditions and Privacy Policy.
                 </Text>
               </TouchableOpacity>
@@ -178,7 +200,7 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
           >
             <Text style={styles.link}>Sign out</Text>
           </TouchableOpacity>
-        </ScrollView>
+        </View>
       </SafeAreaView>
     </Modal>
   );
@@ -186,17 +208,21 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F5F8F6" },
-  content: { padding: 24, gap: 16 },
+  header: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 8 },
+  termsScroll: { flex: 1 },
+  content: { paddingHorizontal: 24, paddingVertical: 8, gap: 10 },
   title: { color: "#0F172A", fontSize: 24, fontWeight: "800" },
   intro: { color: "#334155", fontSize: 15 },
   term: { gap: 4 },
   heading: { color: "#0B5A47", fontWeight: "700", fontSize: 16 },
   body: { color: "#334155", fontSize: 15, lineHeight: 22, flexShrink: 1 },
+  agreement: { color: "#1E293B", fontSize: 16, lineHeight: 23, fontWeight: "700", flexShrink: 1 },
   link: {
     color: "#0B5A47",
     fontWeight: "700",
     textDecorationLine: "underline",
   },
+  footer: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 8, gap: 12, backgroundColor: "#F5F8F6" },
   checkboxRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   button: {
     backgroundColor: "#0B5A47",

@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { isAxiosError } from "axios";
 import { Platform } from "react-native";
 import { useRouter } from "expo-router";
 import * as Google from "expo-auth-session/providers/google";
 import * as WebBrowser from "expo-web-browser";
 
 import { isPlatformAdminUser } from "@/constants/platform-admin";
-import { usePendingGoogleIdentity } from "@/context/pending-google-identity";
 import { useSession } from "@/context/session-provider";
 import {
-  fetchCurrentUser,
   loginWithEmail,
-  signInWithGoogleIdToken,
+  signInOrRegisterWithGoogle,
   sessionUserFromLogin,
+  type GoogleLoginRole,
 } from "@/services/auth-api";
 import {
   getGoogleAuthSessionErrorMessage,
@@ -40,7 +40,6 @@ const GOOGLE_NOT_CONFIGURED =
 export function useLoginActions() {
   const router = useRouter();
   const { signIn } = useSession();
-  const { setPendingIdentity } = usePendingGoogleIdentity();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -100,20 +99,6 @@ export function useLoginActions() {
       return;
     }
 
-    if (user.role === "BARBER") {
-      try {
-        const profile = await fetchCurrentUser();
-        if (!profile.shop) {
-          router.replace("/barber/shop-setup");
-          return;
-        }
-      } catch {
-        // Continue to barber home if profile check fails.
-      }
-      router.replace("/profile");
-      return;
-    }
-
     router.replace("/");
   }
 
@@ -144,13 +129,12 @@ export function useLoginActions() {
     }
   }
 
-  async function handleGoogleLogin() {
+  async function handleGoogleLogin(role: GoogleLoginRole) {
     if (isSubmitting.current || isLoading) {
       return;
     }
 
     setErrorMessage("");
-    setPendingIdentity(null);
 
     if (!googleConfigured) {
       setErrorMessage(GOOGLE_NOT_CONFIGURED);
@@ -208,15 +192,12 @@ export function useLoginActions() {
         }
       }
 
-      const data = await signInWithGoogleIdToken(idToken);
-      if (!data.found) {
-        setPendingIdentity({ idToken, email: data.email, name: data.name });
-        router.push("/auth/choose-registration");
-        return;
-      }
+      const data = await signInOrRegisterWithGoogle(idToken, role);
       await completeLogin(data.accessToken, data.user);
     } catch (error: unknown) {
-      const nativeMessage = getNativeGoogleSignInErrorMessage(error);
+      const nativeMessage = isAxiosError(error)
+        ? null
+        : getNativeGoogleSignInErrorMessage(error);
       const message = nativeMessage ?? getGoogleLoginErrorMessage(error);
 
       if (message) {
@@ -239,6 +220,7 @@ export function useLoginActions() {
     isEmailLoading,
     isGoogleLoading,
     errorMessage,
+    clearError: () => setErrorMessage(""),
     googleRequestReady:
       !googleConfigured ||
       !googlePromptAllowed ||

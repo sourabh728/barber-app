@@ -29,6 +29,8 @@ import {
   type CustomerBooking,
 } from "@/services/customer-bookings-api";
 import { fetchPublicSettings } from "@/services/public-settings-api";
+import { fetchCurrentUser, type CurrentUserResponse } from "@/services/auth-api";
+import { getUpdateProfileErrorMessage } from "@/services/auth-errors";
 import {
   fetchShops,
   fetchSuggestedShops,
@@ -144,7 +146,10 @@ export function CustomerHomeScreen() {
   const [acceptedReminder, setAcceptedReminder] =
     useState<CustomerBooking | null>(null);
   const [bookingRefreshError, setBookingRefreshError] = useState("");
+  const [profile, setProfile] = useState<CurrentUserResponse | null>(null);
+  const [profileError, setProfileError] = useState("");
   const shownPaymentPrompts = useRef(new Set<string>());
+  const customerId = user?.role === "CUSTOMER" ? user.id : null;
 
   useEffect(() => {
     shownPaymentPrompts.current.clear();
@@ -246,6 +251,30 @@ export function CustomerHomeScreen() {
     }, [loadShops, loadSuggestions]),
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!customerId) return;
+      let active = true;
+      setProfileError("");
+      void fetchCurrentUser().then(
+        (result) => { if (active) setProfile(result); },
+        (error: unknown) => {
+          if (active) setProfileError(getUpdateProfileErrorMessage(error));
+        },
+      );
+      return () => { active = false; };
+    }, [customerId]),
+  );
+
+  useEffect(() => {
+    if (
+      profile &&
+      (!profile.phone || !profile.hasPassword)
+    ) {
+      router.replace("/edit-profile");
+    }
+  }, [profile, router]);
+
   const firstName = customerFirstName(user?.name);
   const hasActiveFilter = Boolean(selectedCity || selectedState);
   const showSuggestions =
@@ -342,6 +371,27 @@ export function CustomerHomeScreen() {
           <View style={styles.header}>
             <Text style={styles.greeting}>Hello,</Text>
             <Text style={styles.customerName}>{firstName}</Text>
+
+            {profile && (!profile.phone || !profile.hasPassword) ? (
+              <TouchableOpacity
+                style={styles.reminderCard}
+                onPress={() => router.push("/edit-profile")}
+                accessibilityRole="button"
+              >
+                <View style={styles.reminderCopy}>
+                  <Text style={styles.reminderTitle}>Complete your profile</Text>
+                  <Text style={styles.reminderMeta}>
+                    Add {!profile.phone && !profile.hasPassword ? "your mobile number and password" : !profile.phone ? "your mobile number" : "a password"}.
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+              </TouchableOpacity>
+            ) : null}
+            {profileError ? (
+              <Text style={styles.bookingRefreshError} accessibilityLiveRegion="polite">
+                Could not check your profile: {profileError}
+              </Text>
+            ) : null}
 
             {bookingRefreshError ? (
               <Text style={styles.bookingRefreshError} accessibilityLiveRegion="polite">

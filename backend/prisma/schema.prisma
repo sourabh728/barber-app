@@ -14,6 +14,7 @@ model User {
   email         String   @unique
   phone         String?  @unique
   password      String
+  hasPassword   Boolean  @default(true)
   role          UserRole @default(CUSTOMER)
   /// Public profile photo path (e.g. /uploads/profiles/…)
   photoUrl      String?

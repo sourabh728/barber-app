@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Modal,
@@ -22,6 +22,7 @@ import { NewBookingRequestCard } from "@/components/new-booking-request-card";
 import { SuggestBookingSlotModal } from "@/components/suggest-booking-slot-modal";
 import { WalkInBookingDialog } from "@/components/walk-in-booking-dialog";
 import { useSession } from "@/context/session-provider";
+import { fetchCurrentUser } from "@/services/auth-api";
 import {
     fetchMyPendingShopAppointments,
     fetchMyShopAppointments,
@@ -289,11 +290,19 @@ export function BarberHomeScreen() {
   const [setupProgress, setSetupProgress] = useState<ShopSetupProgress | null>(
     null,
   );
+  const [shopMissing, setShopMissing] = useState(false);
+  const [accountDetailsMissing, setAccountDetailsMissing] = useState(false);
   const [acceptTarget, setAcceptTarget] = useState<ShopAppointment | null>(
     null,
   );
   const [assignStaffId, setAssignStaffId] = useState<string | null>(null);
   const [activeStaff, setActiveStaff] = useState<ShopStaff[]>([]);
+
+  useEffect(() => {
+    if (shopMissing) {
+      router.replace("/barber/shop-setup");
+    }
+  }, [router, shopMissing]);
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -304,6 +313,13 @@ export function BarberHomeScreen() {
     setError(null);
 
     try {
+      const profile = await fetchCurrentUser();
+      setAccountDetailsMissing(!profile.phone || !profile.hasPassword);
+      if (!profile.shop) {
+        setShopMissing(true);
+        return;
+      }
+      setShopMissing(false);
       const [scheduleData, upcoming, pending, setup, staffList] = await Promise.all([
         fetchMyShopSchedule(),
         fetchMyShopAppointments({ date: todayKey, tab: "upcoming" }),
@@ -331,13 +347,14 @@ export function BarberHomeScreen() {
   }, [todayKey]);
 
   const pollPending = useCallback(async () => {
+    if (shopMissing) return;
     try {
       const pending = await fetchMyPendingShopAppointments();
       setPendingAll(pending);
     } catch {
       // Keep last known list; next poll retries.
     }
-  }, []);
+  }, [shopMissing]);
 
   useFocusEffect(
     useCallback(() => {
@@ -519,6 +536,33 @@ export function BarberHomeScreen() {
     );
   }
 
+  if (shopMissing) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <Text style={styles.welcome}>Welcome, {barberFirstName(user?.name)}</Text>
+          <Text style={styles.pageTitle}>Home</Text>
+          <View style={styles.titleRule} />
+          <View style={styles.setupCard}>
+            <Text style={styles.setupTitle}>Set up your shop</Text>
+            <Text style={styles.setupHint}>
+              Add your shop name and address to continue with staff, services, and payment setup.
+            </Text>
+            <TouchableOpacity
+              style={[styles.setupItem, styles.setupItemTodo]}
+              onPress={() => router.push("/barber/shop-setup")}
+              accessibilityRole="button"
+            >
+              <Ionicons name="alert-circle" size={18} color="#DC2626" />
+              <Text style={[styles.setupItemLabel, styles.setupItemLabelTodo]}>Add shop details</Text>
+              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView
@@ -537,7 +581,7 @@ export function BarberHomeScreen() {
         <Text style={styles.pageTitle}>Home</Text>
         <View style={styles.titleRule} />
 
-        {setupProgress && setupProgress.percent < 100 ? (
+        {setupProgress && (setupProgress.percent < 100 || accountDetailsMissing) ? (
           <View style={styles.setupCard}>
             <View style={styles.setupHeader}>
               <Text style={styles.setupTitle}>Shop setup</Text>
@@ -582,6 +626,22 @@ export function BarberHomeScreen() {
                 <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
               </TouchableOpacity>
             ))}
+            {accountDetailsMissing ? (
+              <TouchableOpacity
+                style={[styles.setupItem, styles.setupItemTodo]}
+                onPress={() => router.push("/edit-profile")}
+                accessibilityRole="button"
+              >
+                <Ionicons name="alert-circle" size={18} color="#DC2626" />
+                <View style={styles.setupItemCopy}>
+                  <Text style={[styles.setupItemLabel, styles.setupItemLabelTodo]}>
+                    Complete your account
+                  </Text>
+                  <Text style={styles.setupItemHint}>Add your mobile number and password</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : null}
 

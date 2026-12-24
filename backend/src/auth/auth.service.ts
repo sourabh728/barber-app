@@ -28,7 +28,7 @@ import {
   GoogleIdTokenDto,
   ResetPasswordWithGoogleDto,
 } from './dto/google-id-token.dto';
-import { GoogleLoginDto } from './dto/google-login.dto';
+import { GoogleLoginDto, GoogleRoleLoginDto } from './dto/google-login.dto';
 import { LoginDto } from './dto/login.dto';
 import {
   DEFAULT_SHOP_DESCRIPTION,
@@ -490,6 +490,57 @@ export class AuthService {
     };
   }
 
+  async signInOrRegisterWithGoogle(dto: GoogleRoleLoginDto) {
+    const { email, name } = await this.verifyGoogleIdToken(dto.idToken);
+    if (email === PLATFORM_ADMIN_EMAIL) {
+      throw new ForbiddenException(
+        'Use login with password for the platform administrator account.',
+      );
+    }
+
+    const hashedPassword = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
+    let user: PublicUser;
+    try {
+      user = await this.prisma.user.upsert({
+        where: { email },
+        create: {
+          email,
+          name: name || email.split('@')[0],
+          password: hashedPassword,
+          hasPassword: false,
+          role: dto.role,
+          emailVerified: true,
+        },
+        update: {},
+        select: publicUserSelect,
+      });
+    } catch (error: unknown) {
+      if (
+        typeof error !== 'object' ||
+        error === null ||
+        !('code' in error) ||
+        error.code !== 'P2002'
+      ) {
+        throw error;
+      }
+      const existing = await this.prisma.user.findUnique({
+        where: { email },
+        select: publicUserSelect,
+      });
+      if (!existing) throw error;
+      user = existing;
+    }
+
+    const verifiedUser = user.emailVerified
+      ? user
+      : await this.prisma.user.update({
+          where: { id: user.id },
+          data: { emailVerified: true },
+          select: publicUserSelect,
+        });
+    return this.issueAuthResponse(verifiedUser);
+  }
+
   async loginWithGoogle(googleLoginDto: GoogleLoginDto) {
     const { email, name: googleName } = await this.verifyGoogleIdToken(
       googleLoginDto.idToken,
@@ -615,6 +666,7 @@ export class AuthService {
       where: { id: userId },
       select: {
         ...publicUserSelect,
+        hasPassword: true,
         shops: {
           select: {
             id: true,
@@ -650,6 +702,7 @@ export class AuthService {
       name: publicUser.name,
       email: publicUser.email,
       phone: publicUser.phone,
+      hasPassword: publicUser.hasPassword,
       role: publicUser.role,
       photoUrl: publicUser.photoUrl,
       emailVerified: publicUser.emailVerified,
@@ -727,6 +780,7 @@ export class AuthService {
       email?: string;
       phone?: string;
       password?: string;
+      hasPassword?: boolean;
       emailVerified?: boolean;
     } = {};
 
@@ -747,6 +801,7 @@ export class AuthService {
 
     if (updateProfileDto.password) {
       data.password = await bcrypt.hash(updateProfileDto.password, 10);
+      data.hasPassword = true;
     }
 
     if (Object.keys(data).length === 0) {

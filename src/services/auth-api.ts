@@ -37,6 +37,7 @@ export type CurrentUserResponse = {
   name: string;
   email: string;
   phone: string | null;
+  hasPassword: boolean;
   role: AuthRole;
   photoUrl: string | null;
   createdAt: string;
@@ -187,6 +188,14 @@ export type GoogleSignInResponse =
 export async function signInWithGoogleIdToken(idToken: string) {
   const response = await api.post<GoogleSignInResponse>("/auth/google/sign-in", {
     idToken,
+  });
+  return response.data;
+}
+
+export async function signInOrRegisterWithGoogle(idToken: string, role: GoogleLoginRole) {
+  const response = await api.post<LoginResponse>("/auth/google/role-login", {
+    idToken,
+    role,
   });
   return response.data;
 }

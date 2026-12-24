@@ -4,12 +4,14 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
 import type { LoginTicket } from 'google-auth-library';
+import { validate } from 'class-validator';
 
 import { UserRole } from '../../generated/prisma/enums';
 import { PLATFORM_ADMIN_EMAIL } from '../admin/admin.constants';
 import { OtpService } from '../mail/otp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
+import { GoogleRoleLoginDto } from './dto/google-login.dto';
 
 const mockVerifyToken = jest.fn<Promise<LoginTicket>, [unknown]>();
 
@@ -30,6 +32,7 @@ describe('Google sign-in', () => {
       findUnique: jest.fn(),
       update: jest.fn(),
       create: jest.fn(),
+      upsert: jest.fn(),
     },
     authSession: { deleteMany: jest.fn() },
     $transaction: jest.fn(),
@@ -164,6 +167,79 @@ describe('Google sign-in', () => {
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
 
+  it.each([UserRole.CUSTOMER, UserRole.BARBER])(
+    'creates a verified Google %s with password setup pending',
+    async (role) => {
+      prisma.user.upsert.mockResolvedValue({ ...user, role });
+      await expect(
+        service.signInOrRegisterWithGoogle({ idToken: 'google-token', role }),
+      ).resolves.toMatchObject({ accessToken: 'session-token', user: { role } });
+      expect(prisma.user.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { email: 'person@example.com' },
+          create: expect.objectContaining({
+            email: 'person@example.com',
+            role,
+            emailVerified: true,
+            hasPassword: false,
+          }),
+          update: {},
+        }),
+      );
+    },
+  );
+
+  it.each([
+    [UserRole.BARBER, UserRole.CUSTOMER],
+    [UserRole.CUSTOMER, UserRole.BARBER],
+  ])('logs in an existing %s account regardless of the selected %s method', async (stored, requested) => {
+    prisma.user.upsert.mockResolvedValue({ ...user, role: stored });
+    await expect(
+      service.signInOrRegisterWithGoogle({ idToken: 'google-token', role: requested }),
+    ).resolves.toMatchObject({
+      accessToken: 'session-token',
+      user: { role: stored },
+    });
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(jwt.signAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: user.id, role: stored }),
+    );
+  });
+
+  it('requires a customer or barber role in the new request DTO', async () => {
+    const dto = Object.assign(new GoogleRoleLoginDto(), {
+      idToken: 'google-token',
+      role: 'ADMIN',
+    });
+    expect(await validate(dto)).toHaveLength(1);
+  });
+
+  it('uses the stored role when concurrent account creation wins', async () => {
+    prisma.user.upsert.mockRejectedValueOnce({ code: 'P2002' });
+    prisma.user.findUnique.mockResolvedValueOnce({ ...user, role: UserRole.BARBER });
+    await expect(
+      service.signInOrRegisterWithGoogle({ idToken: 'google-token', role: UserRole.CUSTOMER }),
+    ).resolves.toMatchObject({
+      accessToken: 'session-token',
+      user: { role: UserRole.BARBER },
+    });
+    expect(jwt.signAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: user.id, role: UserRole.BARBER }),
+    );
+  });
+
+  it('does not create accounts from unverified identities or the reserved admin email', async () => {
+    mockVerifyToken.mockResolvedValueOnce(googlePayload('person@example.com', false));
+    await expect(
+      service.signInOrRegisterWithGoogle({ idToken: 'google-token', role: UserRole.CUSTOMER }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    mockVerifyToken.mockResolvedValueOnce(googlePayload(PLATFORM_ADMIN_EMAIL));
+    await expect(
+      service.signInOrRegisterWithGoogle({ idToken: 'google-token', role: UserRole.BARBER }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.user.upsert).not.toHaveBeenCalled();
+  });
+
   it('continues to authenticate an existing user by email and password', async () => {
     prisma.user.findUnique.mockResolvedValue({
       ...user,
@@ -194,6 +270,9 @@ describe('Google sign-in', () => {
   it('revokes renewable sessions when a password is changed in the profile', async () => {
     prisma.user.findUnique.mockResolvedValue({ ...user, shops: [] });
     await service.updateProfile(user.id, { password: 'new-password' });
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ hasPassword: true }) }),
+    );
     expect(prisma.authSession.deleteMany).toHaveBeenCalledWith({ where: { userId: user.id } });
   });
 });

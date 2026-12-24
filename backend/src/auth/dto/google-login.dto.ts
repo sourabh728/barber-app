@@ -12,3 +12,12 @@ export class GoogleLoginDto {
   @IsIn(GOOGLE_LOGIN_ROLES)
   role?: GoogleLoginRole;
 }
+
+export class GoogleRoleLoginDto {
+  @IsString()
+  @IsNotEmpty()
+  idToken!: string;
+
+  @IsIn(GOOGLE_LOGIN_ROLES)
+  role!: GoogleLoginRole;
+}

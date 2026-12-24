@@ -23,6 +23,8 @@ import type { AppColors } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import {
   fetchCurrentUser,
+  loginWithEmail,
+  sessionUserFromLogin,
   sessionUserFromMe,
   updateCurrentUser,
   updateMyShop,
@@ -42,6 +44,7 @@ type FormState = {
   email: string;
   phone: string;
   password: string;
+  hasPassword: boolean;
   photoUrl: string | null;
   shopName: string;
   shopDescription: string;
@@ -60,6 +63,7 @@ const emptyForm: FormState = {
   email: "",
   phone: "",
   password: "",
+  hasPassword: true,
   photoUrl: null,
   shopName: "",
   shopDescription: "",
@@ -80,6 +84,7 @@ function formFromProfile(profile: CurrentUserResponse): FormState {
     email: profile.email ?? "",
     phone: profile.phone ?? "",
     password: "",
+    hasPassword: profile.hasPassword,
     photoUrl: profile.photoUrl ?? null,
     shopName: shop?.name ?? "",
     shopDescription: shop?.description ?? "",
@@ -124,7 +129,7 @@ export default function EditProfileScreen() {
   // Build styles each render — avoids stale Fast Refresh / compiler edge cases
   // that previously left FieldLabel referencing an out-of-scope `styles`.
   const styles = createEditProfileStyles(colors);
-  const { user, updateUser } = useSession();
+  const { user, updateUser, signIn, signOut } = useSession();
   const isBarber = user?.role === "BARBER";
 
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -239,6 +244,16 @@ export default function EditProfileScreen() {
       return;
     }
 
+    if (!phone) {
+      setErrorMessage("Mobile number is required.");
+      return;
+    }
+
+    if (!form.hasPassword && !password) {
+      setErrorMessage("Set a password to complete your account.");
+      return;
+    }
+
     if (password && password.length < 6) {
       setErrorMessage("Password must be at least 6 characters.");
       return;
@@ -280,6 +295,19 @@ export default function EditProfileScreen() {
       };
 
       const updatedProfile = await updateCurrentUser(userPayload);
+      if (password) {
+        try {
+          const login = await loginWithEmail(updatedProfile.email, password);
+          await signIn(login.accessToken, sessionUserFromLogin(login.user));
+        } catch {
+          await signOut();
+          showAppAlert(
+            "Password saved",
+            "Your password was saved, but your session could not be renewed. Please login again.",
+          );
+          return;
+        }
+      }
 
       if (isBarber) {
         await updateMyShop({
@@ -412,13 +440,15 @@ export default function EditProfileScreen() {
                   maxLength={10}
                 />
 
-                <Text style={styles.label}>New password (optional)</Text>
+                <Text style={styles.label}>
+                  {form.hasPassword ? "New password (optional)" : "Set a password"}
+                </Text>
                 <View style={styles.passwordContainer}>
                   <TextInput
                     style={styles.passwordInput}
                     value={form.password}
                     onChangeText={(value) => setField("password", value)}
-                    placeholder="Leave blank to keep current"
+                    placeholder={form.hasPassword ? "Leave blank to keep current" : "At least 6 characters"}
                     placeholderTextColor="#777"
                     editable={!busy}
                     secureTextEntry={hidePassword}

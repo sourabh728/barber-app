@@ -116,7 +116,7 @@ export default function BarberShopSetupScreen() {
           : {}),
         ...(qrPayload ? { qrPayload } : {}),
       });
-      router.replace("/profile");
+      router.replace("/");
     } catch (error: unknown) {
       setErrorMessage(
         getShopsErrorMessage(error, "Could not create shop. Please try again."),

@@ -26,7 +26,7 @@ import {
   GoogleIdTokenDto,
   ResetPasswordWithGoogleDto,
 } from './dto/google-id-token.dto';
-import { GoogleLoginDto } from './dto/google-login.dto';
+import { GoogleLoginDto, GoogleRoleLoginDto } from './dto/google-login.dto';
 import { LoginDto } from './dto/login.dto';
 import { SessionTokenDto } from './dto/session-token.dto';
 import { RegisterBarberDto } from './dto/register-barber.dto';
@@ -104,6 +104,11 @@ export class AuthController {
   @Post('google/sign-in')
   signInWithGoogle(@Body() dto: GoogleIdTokenDto) {
     return this.authService.signInWithGoogle(dto);
+  }
+
+  @Post('google/role-login')
+  signInOrRegisterWithGoogle(@Body() dto: GoogleRoleLoginDto) {
+    return this.authService.signInOrRegisterWithGoogle(dto);
   }
 
   @Post('session')

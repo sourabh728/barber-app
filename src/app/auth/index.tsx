@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -17,6 +18,7 @@ import { LegalAgreementText } from "@/components/legal-agreement-text";
 
 export default function LoginScreen() {
   const router = useRouter();
+  const [passwordLogin, setPasswordLogin] = useState(false);
   const {
     email,
     setEmail,
@@ -28,6 +30,7 @@ export default function LoginScreen() {
     isEmailLoading,
     isGoogleLoading,
     errorMessage,
+    clearError,
     googleRequestReady,
     handleEmailLogin,
     handleGoogleLogin,
@@ -35,163 +38,183 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-        <KeyboardAwareScrollView
-          style={styles.flex}
-          bottomOffset={24}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <LinearGradient colors={["#12121C", "#0D0D15"]} style={styles.card}>
-            <Text style={styles.logo}>
-              Trim<Text style={styles.logoOrange}>shim</Text>
-            </Text>
+      <KeyboardAwareScrollView
+        style={styles.flex}
+        bottomOffset={24}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <LinearGradient colors={["#12121C", "#0D0D15"]} style={styles.card}>
+          <Text style={styles.logo}>
+            Trim<Text style={styles.logoOrange}>shim</Text>
+          </Text>
 
-            <Text style={styles.heading}>Welcome Back👋</Text>
+          <Text style={styles.heading}>Welcome to Trimshim</Text>
 
-            <Text style={styles.subtitle}>
-              Sign in with Google or your email and password to book your
-              favourite barber.
-            </Text>
+          <Text style={styles.subtitle}>
+            {passwordLogin
+              ? "Enter your email and password to login."
+              : "Choose how you would like to continue."}
+          </Text>
 
-            <TouchableOpacity
-              style={[
-                styles.googleButton,
-                (isLoading || !googleRequestReady) && styles.buttonDisabled,
-              ]}
-              onPress={handleGoogleLogin}
-              activeOpacity={0.8}
-              disabled={isLoading || !googleRequestReady}
-              accessibilityRole="button"
-              accessibilityState={{
-                disabled: isLoading || !googleRequestReady,
-                busy: isGoogleLoading,
-              }}
-            >
-              {isGoogleLoading ? (
-                <ActivityIndicator color="#111" />
-              ) : (
-                <>
-                  <Ionicons name="logo-google" size={22} color="#EA4335" />
-                  <Text style={styles.googleText}>Continue with Google</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <View style={styles.dividerContainer}>
-              <View style={styles.line} />
-              <Text style={styles.or}>OR</Text>
-              <View style={styles.line} />
-            </View>
-
-            <Text style={styles.label}>Email Address</Text>
-            <TextInput
-              placeholder="you@example.com"
-              placeholderTextColor="#777"
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!isLoading}
-              returnKeyType="next"
-              accessibilityLabel="Email address"
-            />
-
-            <Text style={styles.label}>Password</Text>
-            <View style={styles.passwordContainer}>
-              <TextInput
-                placeholder="Enter password"
-                placeholderTextColor="#777"
-                secureTextEntry={hidePassword}
-                style={styles.passwordInput}
-                value={password}
-                onChangeText={setPassword}
-                autoCapitalize="none"
-                textContentType="password"
-                editable={!isLoading}
-                returnKeyType="done"
-                onSubmitEditing={handleEmailLogin}
-                accessibilityLabel="Password"
-              />
+          {!passwordLogin ? (
+            <>
+              {(["CUSTOMER", "BARBER"] as const).map((role) => (
+                <TouchableOpacity
+                  key={role}
+                  style={[
+                    styles.googleButton,
+                    styles.choiceButton,
+                    (isLoading || !googleRequestReady) && styles.buttonDisabled,
+                  ]}
+                  onPress={() => void handleGoogleLogin(role)}
+                  disabled={isLoading || !googleRequestReady}
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    disabled: isLoading || !googleRequestReady,
+                    busy: isGoogleLoading,
+                  }}
+                >
+                  {isGoogleLoading ? (
+                    <ActivityIndicator color="#111" />
+                  ) : (
+                    <>
+                      <Ionicons name="logo-google" size={22} color="#EA4335" />
+                      <Text style={styles.googleText}>
+                        {role === "CUSTOMER"
+                          ? "Customer login"
+                          : "Barber login"}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              ))}
               <TouchableOpacity
-                onPress={() => setHidePassword(!hidePassword)}
-                hitSlop={10}
+                style={[styles.loginButton, styles.choiceButton]}
+                onPress={() => {
+                  clearError();
+                  setPasswordLogin(true);
+                }}
                 disabled={isLoading}
                 accessibilityRole="button"
-                accessibilityLabel={
-                  hidePassword ? "Show password" : "Hide password"
-                }
               >
-                <Ionicons
-                  name={hidePassword ? "eye-off" : "eye"}
-                  color="#aaa"
-                  size={22}
-                />
+                <Text style={styles.loginText}>Login with password</Text>
               </TouchableOpacity>
-            </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.label}>Email Address</Text>
+              <TextInput
+                placeholder="you@example.com"
+                placeholderTextColor="#777"
+                style={styles.input}
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!isLoading}
+                returnKeyType="next"
+                accessibilityLabel="Email address"
+              />
 
-            {errorMessage ? (
-              <Text style={styles.errorText} accessibilityLiveRegion="polite">
-                {errorMessage}
-              </Text>
-            ) : null}
+              <Text style={styles.label}>Password</Text>
+              <View style={styles.passwordContainer}>
+                <TextInput
+                  placeholder="Enter password"
+                  placeholderTextColor="#777"
+                  secureTextEntry={hidePassword}
+                  style={styles.passwordInput}
+                  value={password}
+                  onChangeText={setPassword}
+                  autoCapitalize="none"
+                  textContentType="password"
+                  editable={!isLoading}
+                  returnKeyType="done"
+                  onSubmitEditing={handleEmailLogin}
+                  accessibilityLabel="Password"
+                />
+                <TouchableOpacity
+                  onPress={() => setHidePassword(!hidePassword)}
+                  hitSlop={10}
+                  disabled={isLoading}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    hidePassword ? "Show password" : "Hide password"
+                  }
+                >
+                  <Ionicons
+                    name={hidePassword ? "eye-off" : "eye"}
+                    color="#aaa"
+                    size={22}
+                  />
+                </TouchableOpacity>
+              </View>
 
-            <TouchableOpacity
-              onPress={() =>
-                router.push({
-                  pathname: "/auth/forgot-password",
-                  params: { next: "customer" },
-                })
-              }
-              disabled={isLoading}
-              accessibilityRole="link"
-              accessibilityLabel="Forgot password"
-            >
-              <Text style={styles.forgot}>Forgot Password?</Text>
-            </TouchableOpacity>
+              {errorMessage ? (
+                <Text style={styles.errorText} accessibilityLiveRegion="polite">
+                  {errorMessage}
+                </Text>
+              ) : null}
 
-            <TouchableOpacity
-              style={[styles.loginButton, isLoading && styles.buttonDisabled]}
-              onPress={handleEmailLogin}
-              activeOpacity={0.8}
-              disabled={isLoading}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: isLoading, busy: isEmailLoading }}
-            >
-              {isEmailLoading ? (
-                <View style={styles.loginButtonContent}>
-                  <ActivityIndicator color="#fff" />
-                  <Text style={styles.loginText}>Signing In...</Text>
-                </View>
-              ) : (
-                <Text style={styles.loginText}>Sign In</Text>
-              )}
-            </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() =>
+                  router.push({
+                    pathname: "/auth/forgot-password",
+                    params: { next: "customer" },
+                  })
+                }
+                disabled={isLoading}
+                accessibilityRole="link"
+                accessibilityLabel="Forgot password"
+              >
+                <Text style={styles.forgot}>Forgot Password?</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={() => router.push("/auth/user-register")}
-              disabled={isLoading}
-              accessibilityRole="link"
-              accessibilityLabel="Are you a new user? Create an account"
-            >
-              <Text style={styles.newUser}>Are you a new user?</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.loginButton, isLoading && styles.buttonDisabled]}
+                onPress={handleEmailLogin}
+                activeOpacity={0.8}
+                disabled={isLoading}
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: isLoading,
+                  busy: isEmailLoading,
+                }}
+              >
+                {isEmailLoading ? (
+                  <View style={styles.loginButtonContent}>
+                    <ActivityIndicator color="#fff" />
+                    <Text style={styles.loginText}>Logging In...</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.loginText}>Login</Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  clearError();
+                  setPasswordLogin(false);
+                }}
+                disabled={isLoading}
+                accessibilityRole="button"
+              >
+                <Text style={styles.newUser}>Back to login options</Text>
+              </TouchableOpacity>
+            </>
+          )}
 
-            <TouchableOpacity
-              onPress={() => router.push("/auth/barber-login")}
-              disabled={isLoading}
-              accessibilityRole="button"
-              accessibilityLabel="Barber login"
-            >
-              <Text style={styles.barberLogin}>Barber Login →</Text>
-            </TouchableOpacity>
+          {!passwordLogin && errorMessage ? (
+            <Text style={styles.errorText} accessibilityLiveRegion="polite">
+              {errorMessage}
+            </Text>
+          ) : null}
 
-            <LegalAgreementText style={styles.terms} linkStyle={styles.link} />
-          </LinearGradient>
-        </KeyboardAwareScrollView>
+          <LegalAgreementText style={styles.terms} linkStyle={styles.link} />
+        </LinearGradient>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }
@@ -250,20 +273,8 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "700",
   },
-  dividerContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 28,
-  },
-  line: {
-    flex: 1,
-    height: 1,
-    backgroundColor: "#2B2B40",
-  },
-  or: {
-    color: "#8B8BA7",
-    marginHorizontal: 12,
-    fontWeight: "600",
+  choiceButton: {
+    marginTop: 12,
   },
   label: {
     color: "#fff",
@@ -337,13 +348,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     textAlign: "center",
     fontSize: 15,
-  },
-  barberLogin: {
-    marginTop: 22,
-    color: "#F6A623",
-    fontWeight: "700",
-    textAlign: "center",
-    fontSize: 16,
   },
   terms: {
     marginTop: 45,

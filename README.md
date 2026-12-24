@@ -36,10 +36,15 @@ checked; rebuilding the app alone does not configure Google Cloud.
 
 Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` to the **web** OAuth client ID before
 building the app. The backend must accept the same ID through
-`GOOGLE_WEB_CLIENT_ID` or `GOOGLE_CLIENT_IDS`. Deploy the backend before
-distributing an app using the `/auth/google/sign-in` endpoint. Existing users
-sign in with their saved role; unknown accounts are directed to registration.
-The older `/auth/google` endpoint remains available for older app versions.
+`GOOGLE_WEB_CLIENT_ID` or `GOOGLE_CLIENT_IDS`. Apply the
+`20261225100000_google_password_setup` database migration and deploy the backend
+before distributing the updated app. The new role-specific Google login creates
+an account for a verified new identity, and asks existing users to choose their
+saved role. Newly created customers can add a phone number and password from
+their home screen; new barbers can set up their shop there. Existing accounts
+are assumed to have a password because older Google accounts did not record
+whether one was set. The older Google endpoints remain available for older app
+versions.
 See the [Google sign-in troubleshooting guide](https://react-native-google-signin.github.io/docs/troubleshooting).
 
 ## Expo updates and Android releases

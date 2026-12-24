@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -25,7 +25,7 @@ export default function ForgotPasswordScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ next?: string }>();
   const next = Array.isArray(params.next) ? params.next[0] : params.next;
-  const isBarber = next === "barber";
+  void next;
 
   const {
     identity,
@@ -48,11 +48,6 @@ export default function ForgotPasswordScreen() {
 
   const isBusy = isGoogleLoading || isLookingUp || isSaving;
   const canSetPassword = Boolean(identity && verifiedEmail && !accountMissing);
-
-  const registerHref = useMemo(
-    () => (isBarber ? "/auth/barber-register" : "/auth/user-register"),
-    [isBarber],
-  );
 
   async function handleContinueWithGoogle() {
     if (isSubmitting.current || isBusy) {
@@ -82,7 +77,7 @@ export default function ForgotPasswordScreen() {
         setVerifiedEmail(result.email);
         setErrorMessage(
           result.message ||
-            "Password reset is only available for the platform admin account. Customers and barbers can sign in with Google.",
+            "Password reset is only available for the platform admin account. Customers and barbers can login with Google.",
         );
         return;
       }
@@ -202,21 +197,6 @@ export default function ForgotPasswordScreen() {
               </>
             ) : null}
 
-            {accountMissing ? (
-              <TouchableOpacity
-                onPress={() => router.push(registerHref)}
-                disabled={isBusy}
-                accessibilityRole="button"
-                accessibilityLabel="Register as new user"
-              >
-                <Text style={styles.registerLink}>
-                  {isBarber
-                    ? "Register as a new barber →"
-                    : "Register as a new customer →"}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-
             {canSetPassword ? (
               <>
                 <Text style={styles.label}>New Password</Text>
@@ -300,24 +280,20 @@ export default function ForgotPasswordScreen() {
 
             {successMessage ? (
               <TouchableOpacity
-                onPress={() =>
-                  router.replace(isBarber ? "/auth/barber-login" : "/auth")
-                }
+                onPress={() => router.replace("/auth")}
                 accessibilityRole="button"
-                accessibilityLabel="Back to sign in"
+                accessibilityLabel="Back to login"
               >
-                <Text style={styles.back}>← Back to Sign In</Text>
+                <Text style={styles.back}>← Back to Login</Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                onPress={() =>
-                  router.replace(isBarber ? "/auth/barber-login" : "/auth")
-                }
+                onPress={() => router.replace("/auth")}
                 disabled={isBusy}
                 accessibilityRole="button"
-                accessibilityLabel="Back to sign in"
+                accessibilityLabel="Back to login"
               >
-                <Text style={styles.back}>← Back to Sign In</Text>
+                <Text style={styles.back}>← Back to Login</Text>
               </TouchableOpacity>
             )}
 

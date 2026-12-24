@@ -1762,7 +1762,11 @@ export class ShopService {
 
   /** All PENDING booking requests for the owner's shop (any date). */
   async listMyPendingAppointments(ownerId: string) {
-    const shop = await this.findOwnerShop(ownerId);
+    const shop = await this.prisma.shop.findFirst({
+      where: { ownerId },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!shop) return [];
     const appointments = await this.prisma.appointment.findMany({
       where: {
         shopId: shop.id,
