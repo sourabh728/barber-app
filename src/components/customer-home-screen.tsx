@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ShopCard } from "@/components/shop-card";
+import { HomeQrButton } from "@/components/home-qr-button";
 import { isPlatformAdminUser } from "@/constants/platform-admin";
 import { useSession } from "@/context/session-provider";
 import type { AppColors } from "@/constants/theme";
@@ -41,6 +42,7 @@ import {
 } from "@/services/shops-api";
 import { showAppAlert } from "@/utils/app-alert";
 import { nextBookingToPay } from "@/utils/booking-payment-prompt";
+import { customerServiceQrBookingId } from "@/utils/customer-service-qr";
 
 const PAGE_SIZE = 20;
 
@@ -145,6 +147,7 @@ export function CustomerHomeScreen() {
   const [suggested, setSuggested] = useState<SuggestedShop[]>([]);
   const [acceptedReminder, setAcceptedReminder] =
     useState<CustomerBooking | null>(null);
+  const [serviceBookingId, setServiceBookingId] = useState<string | null>(null);
   const [bookingRefreshError, setBookingRefreshError] = useState("");
   const [profile, setProfile] = useState<CurrentUserResponse | null>(null);
   const [profileError, setProfileError] = useState("");
@@ -209,6 +212,7 @@ export function CustomerHomeScreen() {
       const settings = booking ? await fetchPublicSettings(signal) : null;
       return {
         reminder: pickNextAcceptedReminder([...confirmed, ...inProgress]),
+        serviceBookingId: customerServiceQrBookingId(confirmed),
         paymentBooking:
           settings && settings.paymentMode !== "PAY_AT_SHOP" ? booking : null,
       };
@@ -217,11 +221,13 @@ export function CustomerHomeScreen() {
   );
 
   const onHomeBookings = useCallback(
-    ({ reminder, paymentBooking }: {
+    ({ reminder, serviceBookingId, paymentBooking }: {
       reminder: CustomerBooking | null;
+      serviceBookingId: string | null;
       paymentBooking: CustomerBooking | null;
     }) => {
       setAcceptedReminder(reminder);
+      setServiceBookingId(serviceBookingId);
       setBookingRefreshError("");
       if (paymentBooking && !shownPaymentPrompts.current.has(paymentBooking.id)) {
         shownPaymentPrompts.current.add(paymentBooking.id);
@@ -232,6 +238,7 @@ export function CustomerHomeScreen() {
   );
 
   const onHomeBookingsError = useCallback((error: unknown) => {
+    setServiceBookingId(null);
     setBookingRefreshError(
       `Could not refresh booking status: ${getCustomerBookingErrorMessage(error)} Retrying automatically.`,
     );
@@ -369,8 +376,13 @@ export function CustomerHomeScreen() {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.header}>
-            <Text style={styles.greeting}>Hello,</Text>
-            <Text style={styles.customerName}>{firstName}</Text>
+            <View style={styles.headerRow}>
+              <View style={styles.headerGreeting}>
+                <Text style={styles.greeting}>Hello,</Text>
+                <Text style={styles.customerName}>{firstName}</Text>
+              </View>
+              <HomeQrButton role="CUSTOMER" color={colors.tint} serviceBookingId={serviceBookingId} />
+            </View>
 
             {profile && (!profile.phone || !profile.hasPassword) ? (
               <TouchableOpacity
@@ -792,6 +804,15 @@ function createStyles(colors: AppColors) {
   header: {
     paddingTop: 8,
     paddingBottom: 4,
+  },
+
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+
+  headerGreeting: {
+    flex: 1,
   },
 
   greeting: {

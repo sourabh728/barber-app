@@ -5,6 +5,7 @@ import { validateSync } from 'class-validator';
 
 import { CreateAppointmentDto } from './create-appointment.dto';
 import { CreateCustomerAppointmentDto } from './create-customer-appointment.dto';
+import { CreateShopServiceDto } from './create-shop-service.dto';
 
 describe('booking minimum', () => {
   const validBooking = {
@@ -15,10 +16,10 @@ describe('booking minimum', () => {
   };
 
   it.each([CreateAppointmentDto, CreateCustomerAppointmentDto])(
-    'rejects totals below ₹50 and accepts ₹50 in %p',
+    'rejects totals below ₹30 and accepts ₹30 in %p',
     (Dto) => {
-      const below = plainToInstance(Dto, { ...validBooking, priceInr: 49 });
-      const minimum = plainToInstance(Dto, { ...validBooking, priceInr: 50 });
+      const below = plainToInstance(Dto, { ...validBooking, priceInr: 29 });
+      const minimum = plainToInstance(Dto, { ...validBooking, priceInr: 30 });
       expect(
         validateSync(below).some((error) => error.property === 'priceInr'),
       ).toBe(true);
@@ -27,4 +28,23 @@ describe('booking minimum', () => {
       ).toBe(false);
     },
   );
+});
+
+describe('service price minimum', () => {
+  it('rejects prices below ₹30 and accepts ₹30', () => {
+    const below = plainToInstance(CreateShopServiceDto, {
+      name: 'Haircut',
+      priceInr: 29,
+    });
+    const minimum = plainToInstance(CreateShopServiceDto, {
+      name: 'Haircut',
+      priceInr: 30,
+    });
+    expect(
+      validateSync(below).some((error) => error.property === 'priceInr'),
+    ).toBe(true);
+    expect(
+      validateSync(minimum).some((error) => error.property === 'priceInr'),
+    ).toBe(false);
+  });
 });

@@ -1,6 +1,8 @@
 import { api } from "./api";
 import { isAxiosError } from "axios";
 
+export const MIN_SERVICE_PRICE_INR = 30;
+
 export type ShopServiceItem = {
   id: string;
   shopId: string;

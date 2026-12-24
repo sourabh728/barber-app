@@ -14,6 +14,12 @@ describe('computePaymentBreakdown', () => {
   });
 
   it('collects the full amount online below ₹100', () => {
+    expect(computePaymentBreakdown(30)).toMatchObject({
+      advancePercent: 100,
+      advancePaise: 3_000,
+      payablePaise: 3_132,
+      balanceAtShopPaise: 0,
+    });
     expect(computePaymentBreakdown(50)).toMatchObject({
       advancePercent: 100,
       advancePaise: 5_000,

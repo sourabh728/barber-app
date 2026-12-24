@@ -28,7 +28,7 @@ export const APPOINTMENT_STATUSES = [
 export type AppointmentStatusValue = (typeof APPOINTMENT_STATUSES)[number];
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const MIN_BOOKING_PRICE_INR = 50;
+export const MIN_BOOKING_PRICE_INR = 30;
 
 export class CreateAppointmentDto {
   /** Optional for walk-ins; defaults to "Walk-in Customer". */
@@ -52,7 +52,9 @@ export class CreateAppointmentDto {
 
   @Type(() => Number)
   @IsInt()
-  @Min(MIN_BOOKING_PRICE_INR, { message: 'Booking total must be at least ₹50' })
+  @Min(MIN_BOOKING_PRICE_INR, {
+    message: `Booking total must be at least ₹${MIN_BOOKING_PRICE_INR}`,
+  })
   priceInr!: number;
 
   /** ISO date string (YYYY-MM-DD). */

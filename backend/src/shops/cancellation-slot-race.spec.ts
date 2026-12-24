@@ -1,5 +1,6 @@
 import { AppointmentStatus } from '../../generated/prisma/enums';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AppointmentReminderService } from './appointment-reminder.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VerificationService } from '../verification/verification.service';
 import { ShopService } from './shop.service';
@@ -39,6 +40,7 @@ it('does not apply an outstanding slot response after customer cancellation', as
     prisma,
     {} as NotificationsService,
     {} as VerificationService,
+    {} as AppointmentReminderService,
   );
 
   await expect(

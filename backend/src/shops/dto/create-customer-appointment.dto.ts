@@ -42,7 +42,9 @@ export class CreateCustomerAppointmentDto {
 
   @Type(() => Number)
   @IsInt()
-  @Min(MIN_BOOKING_PRICE_INR, { message: 'Booking total must be at least ₹50' })
+  @Min(MIN_BOOKING_PRICE_INR, {
+    message: `Booking total must be at least ₹${MIN_BOOKING_PRICE_INR}`,
+  })
   priceInr!: number;
 
   /** ISO date string (YYYY-MM-DD). */

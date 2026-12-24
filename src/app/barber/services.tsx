@@ -21,6 +21,7 @@ import {
   deleteMyShopService,
   fetchMyShopServices,
   getShopServiceErrorMessage,
+  MIN_SERVICE_PRICE_INR,
   updateMyShopService,
   type ShopServiceItem,
 } from "@/services/shop-services-api";
@@ -90,8 +91,8 @@ export default function BarberServicesScreen() {
       setFormError("Enter a service name.");
       return;
     }
-    if (!Number.isFinite(price) || price < 0) {
-      setFormError("Enter a valid price.");
+    if (!Number.isFinite(price) || Math.round(price) < MIN_SERVICE_PRICE_INR) {
+      setFormError(`Service price must be at least ₹${MIN_SERVICE_PRICE_INR}.`);
       return;
     }
     if (!Number.isFinite(duration) || duration < 5) {

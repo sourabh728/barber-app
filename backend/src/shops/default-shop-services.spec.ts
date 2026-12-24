@@ -24,6 +24,16 @@ describe('catalogMatchesServiceSelection', () => {
     ).toBe(false);
   });
 
+  it('still accepts an existing low-priced service when the booking meets the minimum', () => {
+    expect(
+      catalogMatchesServiceSelection(
+        [{ name: 'Existing service', priceInr: 20 }, { name: 'Trim', priceInr: 30 }],
+        'Existing service + Trim',
+        50,
+      ),
+    ).toBe(true);
+  });
+
   it('handles a service name that itself contains the selection delimiter', () => {
     expect(
       catalogMatchesServiceSelection(

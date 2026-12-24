@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VerificationService } from '../verification/verification.service';
+import { AppointmentReminderService } from './appointment-reminder.service';
 import { ShopService } from './shop.service';
 
 describe('pending appointments during shop setup', () => {
@@ -16,6 +17,7 @@ describe('pending appointments during shop setup', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: NotificationsService, useValue: {} },
         { provide: VerificationService, useValue: {} },
+        { provide: AppointmentReminderService, useValue: {} },
       ],
     }).compile();
 

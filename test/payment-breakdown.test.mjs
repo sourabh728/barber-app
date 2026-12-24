@@ -25,3 +25,11 @@ test("a booking below ₹100 displays the full amount online with no remaining b
   assert.equal(formatPaise(breakdown.payablePaise), "₹52.20");
   assert.equal(breakdown.balanceAtShopPaise, 0);
 });
+
+test("the ₹30 minimum booking is paid in full with applicable fees", () => {
+  const breakdown = computePaymentBreakdown(30);
+  assert.equal(breakdown.advancePercent, 100);
+  assert.equal(formatPaise(breakdown.advancePaise), "₹30");
+  assert.equal(formatPaise(breakdown.payablePaise), "₹31.32");
+  assert.equal(breakdown.balanceAtShopPaise, 0);
+});

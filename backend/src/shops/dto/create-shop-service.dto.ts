@@ -9,6 +9,8 @@ import {
   Min,
 } from 'class-validator';
 
+export const MIN_SERVICE_PRICE_INR = 30;
+
 export class CreateShopServiceDto {
   @IsString()
   @IsNotEmpty()
@@ -16,7 +18,9 @@ export class CreateShopServiceDto {
 
   @Type(() => Number)
   @IsInt()
-  @Min(0)
+  @Min(MIN_SERVICE_PRICE_INR, {
+    message: `Service price must be at least ₹${MIN_SERVICE_PRICE_INR}`,
+  })
   priceInr!: number;
 
   @IsOptional()

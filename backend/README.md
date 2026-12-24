@@ -54,6 +54,11 @@ marking the advance paid. The barber receives an in-app notification and, when
 available, a push notification. The reported percentage is the paid service
 advance, excluding platform and gateway fees.
 
+New bookings and new or edited shop services have a minimum price of ₹30.
+Existing services priced below ₹30 remain available, but a new booking that
+includes them must total at least ₹30. When online payment is required, bookings
+below ₹100 are paid in full online; applicable fees are additional.
+
 Configure Razorpay automatic capture. Set `RAZORPAY_WEBHOOK_SECRET` in the API
 environment to a strong secret, and configure a Razorpay webhook at
 `https://trimshim.com/webhooks/razorpay` with the same secret and the
@@ -78,6 +83,19 @@ Before applying the approval deadline migration, verify existing appointment
 creation timestamps were stored in UTC and that the migration's PostgreSQL
 session uses UTC. The migration refuses a non-UTC session and makes new
 appointment creation timestamps UTC regardless of session timezone.
+
+## Appointment reminders
+
+Apply the `20261226100000_appointment_reminders` migration before deploying
+the backend. While it is running, the backend checks confirmed appointments
+every 30 seconds and creates an in-app reminder and attempts a push for the
+customer and shop owner up to 15 minutes before the start time in India time.
+Appointments confirmed or rescheduled inside that window trigger a reminder
+immediately, with the regular check as a recovery path.
+Failed pushes are retried while the appointment is still upcoming; delivery
+depends on device permission, a registered token, and Expo. A continuously
+running backend is needed for timely reminders; if it sleeps or is offline,
+reminders can be delayed or missed.
 
 ## Razorpay Route linked accounts and transfers
 

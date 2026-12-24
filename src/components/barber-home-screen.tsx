@@ -19,6 +19,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NewBookingRequestCard } from "@/components/new-booking-request-card";
+import { HomeQrButton } from "@/components/home-qr-button";
 import { SuggestBookingSlotModal } from "@/components/suggest-booking-slot-modal";
 import { WalkInBookingDialog } from "@/components/walk-in-booking-dialog";
 import { useSession } from "@/context/session-provider";
@@ -540,8 +541,13 @@ export function BarberHomeScreen() {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          <Text style={styles.welcome}>Welcome, {barberFirstName(user?.name)}</Text>
-          <Text style={styles.pageTitle}>Home</Text>
+          <View style={styles.headerRow}>
+            <View style={styles.headerTitle}>
+              <Text style={styles.welcome}>Welcome, {barberFirstName(user?.name)}</Text>
+              <Text style={styles.pageTitle}>Home</Text>
+            </View>
+            <HomeQrButton role="BARBER" color="#0B5A47" shopMissing />
+          </View>
           <View style={styles.titleRule} />
           <View style={styles.setupCard}>
             <Text style={styles.setupTitle}>Set up your shop</Text>
@@ -575,10 +581,15 @@ export function BarberHomeScreen() {
           />
         }
       >
-        <Text style={styles.welcome}>
-          Welcome, {barberFirstName(user?.name)}
-        </Text>
-        <Text style={styles.pageTitle}>Home</Text>
+        <View style={styles.headerRow}>
+          <View style={styles.headerTitle}>
+            <Text style={styles.welcome}>
+              Welcome, {barberFirstName(user?.name)}
+            </Text>
+            <Text style={styles.pageTitle}>Home</Text>
+          </View>
+          <HomeQrButton role="BARBER" color="#0B5A47" shopMissing={shopMissing} />
+        </View>
         <View style={styles.titleRule} />
 
         {setupProgress && (setupProgress.percent < 100 || accountDetailsMissing) ? (
@@ -824,6 +835,15 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20,
     paddingBottom: 32,
+  },
+
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+
+  headerTitle: {
+    flex: 1,
   },
 
   welcome: {

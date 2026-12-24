@@ -32,13 +32,17 @@ import {
 } from '../verification/scoring';
 import { VerificationService } from '../verification/verification.service';
 import { APPROVAL_EXPIRED_REASON } from './approval-expiry.service';
+import { AppointmentReminderService } from './appointment-reminder.service';
 import {
   catalogMatchesServiceSelection,
   DEFAULT_SHOP_SERVICES,
 } from './default-shop-services';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { CreateCustomerAppointmentDto } from './dto/create-customer-appointment.dto';
-import { CreateShopServiceDto } from './dto/create-shop-service.dto';
+import {
+  CreateShopServiceDto,
+  MIN_SERVICE_PRICE_INR,
+} from './dto/create-shop-service.dto';
 import { CreateShopStaffDto } from './dto/create-shop-staff.dto';
 import { CreateShopDto } from './dto/create-shop.dto';
 import {
@@ -451,6 +455,7 @@ export class ShopService {
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
     private readonly verificationService: VerificationService,
+    private readonly appointmentReminders: AppointmentReminderService,
   ) {}
 
   async createShop(createShopDto: CreateShopDto, ownerId: string) {
@@ -1630,6 +1635,12 @@ export class ShopService {
       throw new NotFoundException('Service not found');
     }
 
+    if ((dto.priceInr ?? existing.priceInr) < MIN_SERVICE_PRICE_INR) {
+      throw new BadRequestException(
+        `Service price must be at least ₹${MIN_SERVICE_PRICE_INR}`,
+      );
+    }
+
     const service = await this.prisma.shopService.update({
       where: { id: existing.id },
       data: {
@@ -2066,6 +2077,9 @@ export class ShopService {
       },
     });
 
+    if (appointment.status === AppointmentStatus.CONFIRMED) {
+      void this.appointmentReminders.remindAppointment(appointment.id);
+    }
     return serializeAppointment(appointment);
   }
 
@@ -2518,6 +2532,9 @@ export class ShopService {
       },
     );
 
+    if (appointment.status === AppointmentStatus.CONFIRMED && (statusChanged || scheduleChanged)) {
+      void this.appointmentReminders.remindAppointment(appointment.id);
+    }
     if (existing.customerId) {
       const changes: string[] = [];
       if (statusChanged) {
@@ -2661,6 +2678,9 @@ export class ShopService {
       proposedEndTime: null,
     });
 
+    if (accept) {
+      void this.appointmentReminders.remindAppointment(appointment.id);
+    }
     const when = `${existing.proposedStartTime}–${existing.proposedEndTime} on ${formatDateOnly(existing.proposedDate)}`;
     await this.notificationsService.create({
       userId: existing.shop.ownerId,
