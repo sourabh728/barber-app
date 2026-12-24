@@ -20,10 +20,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NewBookingRequestCard } from "@/components/new-booking-request-card";
 import { HomeQrButton } from "@/components/home-qr-button";
+import { AccountDetailsForm } from "@/components/account-details-form";
+import { ShopBasicsForm } from "@/components/shop-basics-form";
 import { SuggestBookingSlotModal } from "@/components/suggest-booking-slot-modal";
 import { WalkInBookingDialog } from "@/components/walk-in-booking-dialog";
 import { useSession } from "@/context/session-provider";
-import { fetchCurrentUser } from "@/services/auth-api";
+import { fetchCurrentUser, type CurrentUserResponse } from "@/services/auth-api";
 import {
     fetchMyPendingShopAppointments,
     fetchMyShopAppointments,
@@ -39,6 +41,7 @@ import {
 } from "@/services/shop-schedule-api";
 import {
     fetchMyShopSetupProgress,
+    getSetupProgressErrorMessage,
     type ShopSetupProgress,
 } from "@/services/shop-setup-api";
 import {
@@ -47,7 +50,7 @@ import {
 } from "@/services/shop-staff-api";
 import { showAppAlert } from "@/utils/app-alert";
 import { AppAlertHost } from "@/components/app-alert-host";
-import { accountSetupMessage } from "@/utils/account-setup";
+import { accountSetupMessage, barberSetupPercent } from "@/utils/account-setup";
 
 const SLOT_BLOCK_MINUTES = 45;
 
@@ -293,7 +296,10 @@ export function BarberHomeScreen() {
     null,
   );
   const [shopMissing, setShopMissing] = useState(false);
-  const [accountMessage, setAccountMessage] = useState<string | null>(null);
+  const [profile, setProfile] = useState<CurrentUserResponse | null>(null);
+  const [setupError, setSetupError] = useState("");
+  const [accountExpanded, setAccountExpanded] = useState(false);
+  const [shopExpanded, setShopExpanded] = useState(false);
   const [acceptTarget, setAcceptTarget] = useState<ShopAppointment | null>(
     null,
   );
@@ -307,26 +313,35 @@ export function BarberHomeScreen() {
       setLoading(true);
     }
     setError(null);
+    setSetupError("");
 
     try {
-      const profile = await fetchCurrentUser();
-      setAccountMessage(accountSetupMessage(profile));
-      if (!profile.shop) {
+      const currentProfile = await fetchCurrentUser();
+      setProfile(currentProfile);
+      if (!currentProfile.shop) {
+        setSetupProgress(null);
         setShopMissing(true);
         return;
       }
       setShopMissing(false);
-      const [scheduleData, upcoming, pending, setup, staffList] = await Promise.all([
+      const [scheduleData, upcoming, pending, setupResult, staffList] = await Promise.all([
         fetchMyShopSchedule(),
         fetchMyShopAppointments({ date: todayKey, tab: "upcoming" }),
         fetchMyPendingShopAppointments(),
-        fetchMyShopSetupProgress().catch(() => null),
+        fetchMyShopSetupProgress().then(
+          (setup) => ({ setup, error: "" }),
+          (setupFetchError: unknown) => ({
+            setup: null,
+            error: getSetupProgressErrorMessage(setupFetchError),
+          }),
+        ),
         fetchMyShopStaff(),
       ]);
       setSchedule(scheduleData);
       setAppointments(upcoming);
       setPendingAll(pending);
-      setSetupProgress(setup);
+      setSetupProgress(setupResult.setup);
+      setSetupError(setupResult.error);
       setActiveStaff(
         staffList.filter(
           (member) => member.status === "ACTIVE" || member.status === "AWAY",
@@ -524,24 +539,116 @@ export function BarberHomeScreen() {
     );
   };
 
-  const accountCard = accountMessage ? (
-    <TouchableOpacity
-      style={[styles.setupCard, styles.setupItem, styles.setupItemTodo]}
-      onPress={() => router.push("/edit-profile")}
-      accessibilityRole="button"
-    >
-      <Ionicons name="alert-circle" size={18} color="#DC2626" />
-      <View style={styles.setupItemCopy}>
-        <Text style={[styles.setupItemLabel, styles.setupItemLabelTodo]}>
-          Complete your account
-        </Text>
-        <Text style={styles.setupItemHint}>{accountMessage}</Text>
+  const shopPercent = shopMissing ? 0 : setupProgress?.percent;
+  const setupPercent =
+    profile && shopPercent !== undefined
+      ? barberSetupPercent(profile, shopPercent)
+      : null;
+  const accountMessage = profile ? accountSetupMessage(profile) : null;
+  const shopItems = shopMissing
+    ? [
+        { key: "basics", label: "Shop basic details", hint: "Name, address, city, state, pincode, phone", complete: false, href: "" },
+        { key: "staff", label: "Add staff", hint: "At least one active barber", complete: false, href: "" },
+        { key: "services", label: "Add services", hint: "At least one service with price", complete: false, href: "" },
+        { key: "schedule", label: "Schedule & holidays", hint: "Hours set, plus shop photo or holidays", complete: false, href: "" },
+        { key: "payout", label: "Payment method", hint: "Add UPI details and complete admin review", complete: false, href: "" },
+      ]
+    : setupProgress?.items ?? [];
+  const setupCard = profile ? (
+    <View style={styles.setupCard}>
+      <View style={styles.setupHeader}>
+        <Text style={styles.setupTitle}>Profile setup</Text>
+        {setupPercent !== null ? (
+          <Text style={styles.setupPercent}>{setupPercent}%</Text>
+        ) : null}
       </View>
-      <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
-    </TouchableOpacity>
+      {setupPercent !== null ? (
+        <View style={styles.setupTrack}>
+          <View style={[styles.setupFill, { width: `${setupPercent}%` }]} />
+        </View>
+      ) : null}
+      <Text style={styles.setupHint}>
+        Complete the red items below to reach 100%.
+      </Text>
+      <TouchableOpacity
+        style={[
+          styles.setupItem,
+          accountMessage ? styles.setupItemTodo : styles.setupItemDone,
+        ]}
+        onPress={() => setAccountExpanded((value) => !value)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: accountExpanded }}
+      >
+        <Ionicons
+          name={accountMessage ? "alert-circle" : "checkmark-circle"}
+          size={18}
+          color={accountMessage ? "#DC2626" : "#16A34A"}
+        />
+        <View style={styles.setupItemCopy}>
+          <Text style={[styles.setupItemLabel, accountMessage && styles.setupItemLabelTodo]}>
+            Basic account details
+          </Text>
+          <Text style={styles.setupItemHint}>
+            {accountMessage ?? "Your account details are complete."}
+          </Text>
+        </View>
+        <Ionicons
+          name={accountExpanded ? "chevron-up" : "chevron-down"}
+          size={16}
+          color="#94A3B8"
+        />
+      </TouchableOpacity>
+      {accountExpanded ? (
+        <AccountDetailsForm profile={profile} onSaved={setProfile} light />
+      ) : null}
+      {shopItems.map((item) => (
+        <View key={item.key}>
+          <TouchableOpacity
+            style={[styles.setupItem, item.complete ? styles.setupItemDone : styles.setupItemTodo]}
+            onPress={() => {
+              if (item.key === "basics") {
+                setShopExpanded((value) => !value);
+              } else if (shopMissing) {
+                showAppAlert("Shop setup", "Add your shop basic details first.");
+              } else {
+                router.push(item.href as never);
+              }
+            }}
+            accessibilityRole="button"
+            {...(item.key === "basics" ? { accessibilityState: { expanded: shopExpanded } } : {})}
+          >
+            <Ionicons
+              name={item.complete ? "checkmark-circle" : "alert-circle"}
+              size={18}
+              color={item.complete ? "#16A34A" : "#DC2626"}
+            />
+            <View style={styles.setupItemCopy}>
+              <Text style={[styles.setupItemLabel, !item.complete && styles.setupItemLabelTodo]}>
+                {item.label}
+              </Text>
+              <Text style={styles.setupItemHint}>{item.hint}</Text>
+            </View>
+            <Ionicons
+              name={item.key === "basics" && shopExpanded ? "chevron-up" : "chevron-forward"}
+              size={16}
+              color="#94A3B8"
+            />
+          </TouchableOpacity>
+          {item.key === "basics" && shopExpanded ? (
+            <ShopBasicsForm
+              profile={profile}
+              onSaved={async () => {
+                setShopExpanded(false);
+                await loadDashboard(true);
+              }}
+            />
+          ) : null}
+        </View>
+      ))}
+    </View>
   ) : null;
 
-  if (loading && !schedule) {
+  if (loading && !profile) {
     return (
       <View style={[styles.centered, { paddingTop: insets.top }]}>
         <ActivityIndicator color="#0B5A47" size="large" />
@@ -552,13 +659,13 @@ export function BarberHomeScreen() {
   if (shopMissing) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.headerRow}>
             <View style={styles.headerTitle}>
               <Text style={styles.welcome}>Welcome, {barberFirstName(user?.name)}</Text>
               <Text style={styles.pageTitle}>Home</Text>
             </View>
-            <HomeQrButton role="BARBER" color="#0B5A47" shopMissing />
+            <HomeQrButton role="BARBER" color="#0B5A47" shopMissing onSetupShop={() => setShopExpanded(true)} />
           </View>
           <View style={styles.titleRule} />
           {error ? (
@@ -569,22 +676,7 @@ export function BarberHomeScreen() {
               </TouchableOpacity>
             </View>
           ) : null}
-          {accountCard}
-          <View style={styles.setupCard}>
-            <Text style={styles.setupTitle}>Set up your shop</Text>
-            <Text style={styles.setupHint}>
-              Add your shop name and address to continue with staff, services, and payment setup.
-            </Text>
-            <TouchableOpacity
-              style={[styles.setupItem, styles.setupItemTodo]}
-              onPress={() => router.push("/barber/shop-setup")}
-              accessibilityRole="button"
-            >
-              <Ionicons name="alert-circle" size={18} color="#DC2626" />
-              <Text style={[styles.setupItemLabel, styles.setupItemLabelTodo]}>Add shop details</Text>
-              <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
-            </TouchableOpacity>
-          </View>
+          {setupCard}
         </ScrollView>
       </View>
     );
@@ -594,6 +686,7 @@ export function BarberHomeScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -609,56 +702,16 @@ export function BarberHomeScreen() {
             </Text>
             <Text style={styles.pageTitle}>Home</Text>
           </View>
-          <HomeQrButton role="BARBER" color="#0B5A47" shopMissing={shopMissing} />
+          <HomeQrButton role="BARBER" color="#0B5A47" shopMissing={shopMissing} onSetupShop={() => setShopExpanded(true)} />
         </View>
         <View style={styles.titleRule} />
-        {accountCard}
-
-        {setupProgress && setupProgress.percent < 100 ? (
-          <View style={styles.setupCard}>
-            <View style={styles.setupHeader}>
-              <Text style={styles.setupTitle}>Shop setup</Text>
-              <Text style={styles.setupPercent}>{setupProgress.percent}%</Text>
-            </View>
-            <View style={styles.setupTrack}>
-              <View
-                style={[
-                  styles.setupFill,
-                  { width: `${setupProgress.percent}%` },
-                ]}
-              />
-            </View>
-            <Text style={styles.setupHint}>
-              Complete the red items below to reach 100%.
-            </Text>
-            {setupProgress.items.map((item) => (
-              <TouchableOpacity
-                key={item.key}
-                style={[
-                  styles.setupItem,
-                  item.complete ? styles.setupItemDone : styles.setupItemTodo,
-                ]}
-                onPress={() => router.push(item.href as never)}
-              >
-                <Ionicons
-                  name={item.complete ? "checkmark-circle" : "alert-circle"}
-                  size={18}
-                  color={item.complete ? "#16A34A" : "#DC2626"}
-                />
-                <View style={styles.setupItemCopy}>
-                  <Text
-                    style={[
-                      styles.setupItemLabel,
-                      !item.complete && styles.setupItemLabelTodo,
-                    ]}
-                  >
-                    {item.label} (+{item.weight}%)
-                  </Text>
-                  <Text style={styles.setupItemHint}>{item.hint}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color="#94A3B8" />
-              </TouchableOpacity>
-            ))}
+        {setupCard}
+        {setupError ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>Could not load profile progress: {setupError}</Text>
+            <TouchableOpacity onPress={() => void loadDashboard()}>
+              <Text style={styles.errorRetry}>Try again</Text>
+            </TouchableOpacity>
           </View>
         ) : null}
 

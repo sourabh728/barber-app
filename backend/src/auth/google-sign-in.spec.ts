@@ -192,19 +192,28 @@ describe('Google sign-in', () => {
   it.each([
     [UserRole.BARBER, UserRole.CUSTOMER],
     [UserRole.CUSTOMER, UserRole.BARBER],
-  ])('logs in an existing %s account regardless of the selected %s method', async (stored, requested) => {
-    prisma.user.upsert.mockResolvedValue({ ...user, role: stored });
-    await expect(
-      service.signInOrRegisterWithGoogle({ idToken: 'google-token', role: requested }),
-    ).resolves.toMatchObject({
-      accessToken: 'session-token',
-      user: { role: stored },
-    });
-    expect(prisma.user.update).not.toHaveBeenCalled();
-    expect(jwt.signAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ sub: user.id, role: stored }),
-    );
-  });
+  ])(
+    'rejects a registered %s using the %s login',
+    async (stored, requested) => {
+      prisma.user.upsert.mockResolvedValue({
+        ...user,
+        role: stored,
+        emailVerified: false,
+      });
+      await expect(
+        service.signInOrRegisterWithGoogle({
+          idToken: 'google-token',
+          role: requested,
+        }),
+      ).rejects.toThrow(
+        stored === UserRole.BARBER
+          ? 'You are a registered barber. Please use Barber login.'
+          : 'You are a registered customer. Please use Customer login.',
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(jwt.signAsync).not.toHaveBeenCalled();
+    },
+  );
 
   it('requires a customer or barber role in the new request DTO', async () => {
     const dto = Object.assign(new GoogleRoleLoginDto(), {
@@ -214,18 +223,19 @@ describe('Google sign-in', () => {
     expect(await validate(dto)).toHaveLength(1);
   });
 
-  it('uses the stored role when concurrent account creation wins', async () => {
+  it('rejects a mismatched role when concurrent account creation wins', async () => {
     prisma.user.upsert.mockRejectedValueOnce({ code: 'P2002' });
-    prisma.user.findUnique.mockResolvedValueOnce({ ...user, role: UserRole.BARBER });
-    await expect(
-      service.signInOrRegisterWithGoogle({ idToken: 'google-token', role: UserRole.CUSTOMER }),
-    ).resolves.toMatchObject({
-      accessToken: 'session-token',
-      user: { role: UserRole.BARBER },
+    prisma.user.findUnique.mockResolvedValueOnce({
+      ...user,
+      role: UserRole.BARBER,
     });
-    expect(jwt.signAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ sub: user.id, role: UserRole.BARBER }),
-    );
+    await expect(
+      service.signInOrRegisterWithGoogle({
+        idToken: 'google-token',
+        role: UserRole.CUSTOMER,
+      }),
+    ).rejects.toThrow('You are a registered barber. Please use Barber login.');
+    expect(jwt.signAsync).not.toHaveBeenCalled();
   });
 
   it('does not create accounts from unverified identities or the reserved admin email', async () => {

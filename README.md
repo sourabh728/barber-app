@@ -40,8 +40,10 @@ building the app. The backend must accept the same ID through
 `20261225100000_google_password_setup` database migration and deploy the backend
 before distributing the updated app. The new role-specific Google login creates
 an account for a verified new identity, and asks existing users to choose their
-saved role. Newly created customers can add a phone number and password from
-their home screen; new barbers can set up their shop there. Existing accounts
+saved role. Customers and barbers can complete account details on their home
+screens; barbers can also enter shop details there. Setup progress includes
+account details and, for barbers, the shop checklist. The sign-in email is
+displayed read-only and existing passwords are never prefilled. Existing accounts
 are assumed to have a password because older Google accounts did not record
 whether one was set. The older Google endpoints remain available for older app
 versions.

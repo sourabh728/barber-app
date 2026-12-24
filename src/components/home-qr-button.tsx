@@ -6,7 +6,7 @@ import { showAppAlert } from "@/utils/app-alert";
 
 type Props =
   | { role: "CUSTOMER"; color: string; serviceBookingId: string | null }
-  | { role: "BARBER"; color: string; shopMissing: boolean };
+  | { role: "BARBER"; color: string; shopMissing: boolean; onSetupShop: () => void };
 
 export function HomeQrButton(props: Props) {
   const router = useRouter();
@@ -37,7 +37,10 @@ export function HomeQrButton(props: Props) {
       { text: "Scan service QR", onPress: () => router.push("/barber/scan-service-qr") },
       {
         text: props.shopMissing ? "Set up shop for QR" : "Show shop QR",
-        onPress: () => router.push(props.shopMissing ? "/barber/shop-setup" : "/barber/shop-qr"),
+        onPress: () => {
+          if (props.shopMissing) props.onSetupShop();
+          else router.push("/barber/shop-qr");
+        },
       },
       { text: "Cancel", style: "cancel" },
     ]);

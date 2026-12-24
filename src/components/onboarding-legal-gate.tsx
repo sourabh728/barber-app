@@ -31,7 +31,6 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [checked, setChecked] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef(0);
   const submitting = useRef(false);
@@ -56,7 +55,6 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
   const reload = () => {
     setStatus(null);
     setChecked(false);
-    setExpanded(false);
     setLoading(true);
     setError("");
     void load();
@@ -103,7 +101,7 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
           style={styles.termsScroll}
           contentContainerStyle={styles.content}
           alwaysBounceVertical={false}
-          showsVerticalScrollIndicator={expanded}
+          showsVerticalScrollIndicator
         >
           {loading ? (
             <ActivityIndicator color="#0B5A47" />
@@ -112,17 +110,10 @@ export function OnboardingLegalGate({ children }: PropsWithChildren) {
               <Text style={styles.intro}>
                 Please review and accept before continuing.
               </Text>
-              <TouchableOpacity
-                onPress={() => setExpanded((value) => !value)}
-                accessibilityRole="button"
-                accessibilityState={{ expanded }}
-              >
-                <Text style={styles.link}>{expanded ? "Show less" : "Know more"}</Text>
-              </TouchableOpacity>
               {status.document.terms.map((term) => (
                 <View key={term.title} style={styles.term}>
                   <Text style={styles.heading}>{term.title}</Text>
-                  {expanded ? <Text style={styles.body}>{term.body}</Text> : null}
+                  <Text style={styles.body}>{term.body}</Text>
                 </View>
               ))}
               <TouchableOpacity
@@ -215,8 +206,8 @@ const styles = StyleSheet.create({
   intro: { color: "#334155", fontSize: 15 },
   term: { gap: 4 },
   heading: { color: "#0B5A47", fontWeight: "700", fontSize: 16 },
-  body: { color: "#334155", fontSize: 15, lineHeight: 22, flexShrink: 1 },
-  agreement: { color: "#1E293B", fontSize: 16, lineHeight: 23, fontWeight: "700", flexShrink: 1 },
+  body: { color: "#334155", fontSize: 16, lineHeight: 24, flexShrink: 1 },
+  agreement: { color: "#1E293B", fontSize: 17, lineHeight: 24, fontWeight: "800", flexShrink: 1 },
   link: {
     color: "#0B5A47",
     fontWeight: "700",
@@ -227,10 +218,10 @@ const styles = StyleSheet.create({
   button: {
     backgroundColor: "#0B5A47",
     borderRadius: 12,
-    padding: 15,
+    padding: 17,
     alignItems: "center",
   },
-  buttonText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  buttonText: { color: "#fff", fontWeight: "800", fontSize: 18 },
   disabled: { opacity: 0.5 },
   retry: { alignSelf: "center", padding: 8 },
   error: { color: "#B91C1C", lineHeight: 20 },

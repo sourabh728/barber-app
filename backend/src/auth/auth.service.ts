@@ -531,6 +531,20 @@ export class AuthService {
       user = existing;
     }
 
+    if (user.role !== dto.role) {
+      if (user.role === UserRole.BARBER) {
+        throw new ForbiddenException(
+          'You are a registered barber. Please use Barber login.',
+        );
+      }
+      if (user.role === UserRole.CUSTOMER) {
+        throw new ForbiddenException(
+          'You are a registered customer. Please use Customer login.',
+        );
+      }
+      throw new ForbiddenException('Use login with password for this account.');
+    }
+
     const verifiedUser = user.emailVerified
       ? user
       : await this.prisma.user.update({

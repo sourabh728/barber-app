@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ShopCard } from "@/components/shop-card";
 import { HomeQrButton } from "@/components/home-qr-button";
+import { AccountDetailsForm } from "@/components/account-details-form";
 import { isPlatformAdminUser } from "@/constants/platform-admin";
 import { useSession } from "@/context/session-provider";
 import type { AppColors } from "@/constants/theme";
@@ -43,7 +44,7 @@ import {
 import { showAppAlert } from "@/utils/app-alert";
 import { nextBookingToPay } from "@/utils/booking-payment-prompt";
 import { customerServiceQrBookingId } from "@/utils/customer-service-qr";
-import { accountSetupMessage } from "@/utils/account-setup";
+import { accountSetupMessage, customerSetupPercent } from "@/utils/account-setup";
 
 const PAGE_SIZE = 20;
 
@@ -152,6 +153,7 @@ export function CustomerHomeScreen() {
   const [bookingRefreshError, setBookingRefreshError] = useState("");
   const [profile, setProfile] = useState<CurrentUserResponse | null>(null);
   const [profileError, setProfileError] = useState("");
+  const [accountExpanded, setAccountExpanded] = useState(false);
   const shownPaymentPrompts = useRef(new Set<string>());
   const customerId = user?.role === "CUSTOMER" ? user.id : null;
 
@@ -377,20 +379,39 @@ export function CustomerHomeScreen() {
               <HomeQrButton role="CUSTOMER" color={colors.tint} serviceBookingId={serviceBookingId} />
             </View>
 
-            {accountMessage ? (
-              <TouchableOpacity
-                style={styles.reminderCard}
-                onPress={() => router.push("/edit-profile")}
-                accessibilityRole="button"
-              >
-                <View style={styles.reminderCopy}>
-                  <Text style={styles.reminderTitle}>Complete your profile</Text>
-                  <Text style={styles.reminderMeta}>
-                    {accountMessage}
-                  </Text>
+            {profile ? (
+              <View style={styles.profileSetupCard}>
+                <View style={styles.profileSetupHeader}>
+                  <Text style={styles.reminderTitle}>Profile setup</Text>
+                  <Text style={styles.profileSetupPercent}>{customerSetupPercent(profile)}%</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-              </TouchableOpacity>
+                <View style={styles.profileSetupTrack}>
+                  <View style={[styles.profileSetupFill, { width: `${customerSetupPercent(profile)}%` }]} />
+                </View>
+                <TouchableOpacity
+                  onPress={() => setAccountExpanded((value) => !value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: accountExpanded }}
+                  style={[
+                    styles.profileDetailsItem,
+                    { borderColor: accountMessage ? colors.danger : "#16A34A" },
+                  ]}
+                >
+                  <Ionicons
+                    name={accountMessage ? "alert-circle" : "checkmark-circle"}
+                    size={20}
+                    color={accountMessage ? colors.danger : "#16A34A"}
+                  />
+                  <View style={styles.reminderCopy}>
+                    <Text style={styles.reminderTitle}>Basic customer details</Text>
+                    <Text style={styles.reminderMeta}>
+                      {accountMessage ?? "Your account details are complete."}
+                    </Text>
+                  </View>
+                  <Ionicons name={accountExpanded ? "chevron-up" : "chevron-down"} size={18} color={colors.textSecondary} />
+                </TouchableOpacity>
+                {accountExpanded ? <AccountDetailsForm profile={profile} onSaved={setProfile} /> : null}
+              </View>
             ) : null}
             {profileError ? (
               <Text style={styles.bookingRefreshError} accessibilityLiveRegion="polite">
@@ -849,6 +870,40 @@ function createStyles(colors: AppColors) {
     fontSize: 12,
     color: "#0B5A47",
     fontWeight: "600",
+  },
+
+  profileSetupCard: {
+    backgroundColor: colors.backgroundSelected,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    marginBottom: 12,
+  },
+
+  profileSetupHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+
+  profileSetupPercent: { color: colors.tint, fontWeight: "800", fontSize: 16 },
+  profileSetupTrack: {
+    height: 7,
+    borderRadius: 999,
+    backgroundColor: colors.border,
+    overflow: "hidden",
+    marginBottom: 8,
+  },
+  profileSetupFill: { height: "100%", backgroundColor: colors.tint },
+  profileDetailsItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
   },
 
   reminderCard: {
