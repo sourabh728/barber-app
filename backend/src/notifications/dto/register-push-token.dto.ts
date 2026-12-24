@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, Matches } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 
 export class RegisterPushTokenDto {
   @IsString()
@@ -7,4 +7,8 @@ export class RegisterPushTokenDto {
     message: 'token must be a valid Expo push token',
   })
   token!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  bookingAlertChannel?: boolean;
 }

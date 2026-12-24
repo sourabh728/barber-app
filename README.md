@@ -93,6 +93,15 @@ can expire after 60 seconds. Users can use Settings > Enable notifications to
 grant permission or open device settings. Do not rely on push as guaranteed
 delivery.
 
+New Android builds include a roughly 31-second booking alert sound, although
+devices may shorten or interrupt notification audio. The new
+channel is registered when the app is opened after updating; older builds keep
+their previous notification sound. Existing quiet, blocked or custom-sound
+booking channels are preserved. Users control notification volume, channel settings and
+silent or Do Not Disturb modes. Apply the `booking_alert_channel` database
+migration and deploy the backend before distributing the new build. Because the
+sound is bundled natively, release a new app build rather than an OTA update.
+
 Android push requires Firebase Cloud Messaging before building:
 
 1. In Firebase Console, create or select a project and add an Android app with
@@ -165,6 +174,9 @@ captured after an unpaid customer cancellation is queued for a full refund.
 After manual UPI approval, administrators can assign or change a shop QR from
 the payment review page. Replaced shop QR codes remain valid. Apply the
 multiple-shop-QR migration before deploying this feature.
+On the web admin's Shop QR codes page, an unclaimed code can also be assigned
+to an existing shop by searching for it and confirming. The owner's payment
+method must be approved; previously linked QR codes remain valid.
 
 Mobile sessions renew while the app is used and expire after 365 days of
 inactivity. Signing out revokes the device session when the server is reachable;

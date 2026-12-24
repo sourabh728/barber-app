@@ -33,9 +33,10 @@ export async function markAllNotificationsRead() {
   return response.data;
 }
 
-export async function registerPushToken(token: string) {
+export async function registerPushToken(token: string, bookingAlertChannel = false) {
   const response = await api.put<{ ok: boolean }>("/notifications/push-token", {
     token,
+    bookingAlertChannel,
   });
   return response.data;
 }

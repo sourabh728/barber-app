@@ -94,6 +94,46 @@ async function main() {
       });
       assert.equal(shop.id, 'shop-1');
     }
+    const unclaimed = await admin.createShopQrCode('Printed shop1');
+    await assert.rejects(() => admin.assignShopQrCode(unclaimed.id, 'shop-2'), /Approve/);
+    await assert.rejects(() => admin.assignShopQrCode(unclaimed.id, 'missing-shop'), /Shop not found/);
+    const assigned = await admin.assignShopQrCode(unclaimed.id, 'shop-1');
+    assert.equal(assigned.shopName, 'Shop One');
+    assert.equal(assigned.qrPayload, unclaimed.qrPayload);
+    assert.equal(assigned.claimed, true);
+    await assert.rejects(() => admin.assignShopQrCode(unclaimed.id, 'shop-1'), /already linked/);
+    await assert.rejects(() => admin.deleteShopQrCode(unclaimed.id), /already linked/);
+    for (const token of ['old-qr', JSON.parse(firstQr.qrPayload).token, JSON.parse(nextQr.qrPayload).token, JSON.parse(unclaimed.qrPayload).token]) {
+      const shop = await prisma.shop.findFirst({
+        where: { OR: [{ qrToken: token }, { qrCodes: { some: { token } } }] },
+        select: { id: true },
+      });
+      assert.equal(shop.id, 'shop-1');
+    }
+    await db.query(`INSERT INTO "Shop" (id, name, "ownerId", "qrToken") VALUES ('shop-3', 'Third Shop', 'owner-1', 'third-qr')`);
+    const concurrentQr = await admin.createShopQrCode('Concurrent');
+    const outcomes = await Promise.allSettled([
+      admin.assignShopQrCode(concurrentQr.id, 'shop-1'),
+      admin.assignShopQrCode(concurrentQr.id, 'shop-3'),
+    ]);
+    assert.equal(outcomes.filter((result) => result.status === 'fulfilled').length, 1);
+    const claimedQr = await prisma.shopQrCode.findUniqueOrThrow({ where: { id: concurrentQr.id } });
+    const winningShop = await prisma.shop.findUniqueOrThrow({ where: { id: claimedQr.shopId }, select: { qrToken: true } });
+    assert.equal(winningShop.qrToken, claimedQr.token);
+    const deleteRaceQr = await admin.createShopQrCode('Assignment or deletion');
+    const deleteRace = await Promise.allSettled([
+      admin.assignShopQrCode(deleteRaceQr.id, 'shop-1'),
+      admin.deleteShopQrCode(deleteRaceQr.id),
+    ]);
+    assert.equal(deleteRace.filter((result) => result.status === 'fulfilled').length, 1);
+    const remaining = await prisma.shopQrCode.findUnique({ where: { id: deleteRaceQr.id } });
+    const currentShop = await prisma.shop.findUniqueOrThrow({ where: { id: 'shop-1' }, select: { qrToken: true } });
+    if (remaining) {
+      assert.equal(remaining.shopId, 'shop-1');
+      assert.equal(currentShop.qrToken, remaining.token);
+    } else {
+      assert.notEqual(currentShop.qrToken, JSON.parse(deleteRaceQr.qrPayload).token);
+    }
     await assert.rejects(() => service.review('admin-1', id, { decision: 'APPROVED', revision: 2 }), /changed or was already reviewed/);
 
     const changed = await service.submit('owner-1', { accountName: 'Barber One', upiId: 'updated@upi' });

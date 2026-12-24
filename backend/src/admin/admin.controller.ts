@@ -20,6 +20,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { AccountDeletionService } from '../prisma/account-deletion.service';
 import { AdminService } from './admin.service';
 import { BookingsReportQueryDto } from './dto/bookings-report.query.dto';
+import { AssignShopQrCodeDto } from './dto/assign-shop-qr-code.dto';
 import { CreateShopQrCodeDto } from './dto/create-shop-qr-code.dto';
 import { UpdateAdminSettingsDto } from './dto/update-admin-settings.dto';
 
@@ -114,6 +115,11 @@ export class AdminController {
   @Get('qr-codes/:id/svg')
   async qrCodeSvg(@Param('id') id: string) {
     return { svg: await this.adminService.getShopQrCodeSvg(id) };
+  }
+
+  @Patch('qr-codes/:id/assign')
+  assignQrCode(@Param('id') id: string, @Body() dto: AssignShopQrCodeDto) {
+    return this.adminService.assignShopQrCode(id, dto.shopId);
   }
 
   @Delete('qr-codes/:id')

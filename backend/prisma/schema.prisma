@@ -21,6 +21,7 @@ model User {
   emailVerified Boolean  @default(false)
   /// Expo push token for device alerts (barber booking requests, etc.).
   expoPushToken String?
+  bookingAlertChannel Boolean @default(false)
   requiresTermsConsent Boolean @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

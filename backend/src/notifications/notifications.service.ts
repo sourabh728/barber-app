@@ -77,10 +77,10 @@ export class NotificationsService {
     });
   }
 
-  async registerPushToken(userId: string, token: string) {
+  async registerPushToken(userId: string, token: string, bookingAlertChannel = false) {
     await this.prisma.user.update({
       where: { id: userId },
-      data: { expoPushToken: token.trim() },
+      data: { expoPushToken: token.trim(), bookingAlertChannel },
     });
     return { ok: true as const };
   }
@@ -117,7 +117,7 @@ export class NotificationsService {
   ) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { expoPushToken: true },
+      select: { expoPushToken: true, bookingAlertChannel: true },
     });
     const token = user?.expoPushToken?.trim();
     if (!token) {
@@ -125,11 +125,12 @@ export class NotificationsService {
       return { sent: false as const, reason: 'no_token' as const };
     }
 
+    const useBookingAlert = user?.bookingAlertChannel && payload.data?.type === 'NEW_BOOKING_REQUEST';
     const message = {
       to: token,
-      sound: 'default' as const,
+      sound: useBookingAlert ? 'booking_alert.wav' : 'default',
       priority: 'high' as const,
-      channelId: payload.channelId ?? 'booking-requests',
+      channelId: useBookingAlert ? 'booking-requests-alert-v2' : payload.channelId ?? 'booking-requests',
       ...(payload.ttl !== undefined ? { ttl: payload.ttl } : {}),
       title: payload.title,
       body: payload.body,

@@ -236,8 +236,15 @@
               <div class="form-row"><label>QR code name<input id="qr-name" maxlength="80" placeholder="e.g. Raju Hair Salon" required /></label><button class="primary" type="submit">Generate QR code</button></div>
               <p id="qr-assignment" class="help hidden"></p>
               <button id="cancel-qr-assignment" class="secondary hidden" type="button">Cancel assignment</button>
-              <p class="help">New codes can be linked to a shop during barber onboarding. Scan or print codes directly from this dashboard.</p>
+              <p class="help">Link an unclaimed code to an existing shop or use it during barber onboarding. The shop owner's payment method must be approved for admin assignment. Previous shop codes remain valid.</p>
             </form>
+            <div id="qr-assign-panel" class="panel hidden">
+              <h2 id="qr-assign-title"></h2>
+              <p class="help">Search for a shop and select it. You will be asked to confirm.</p>
+              <div class="toolbar"><input id="qr-assign-search" type="search" placeholder="Search shop or barber…" aria-label="Search shops for QR assignment" /><button id="qr-assign-cancel" class="secondary" type="button">Cancel</button></div>
+              <div id="qr-assign-error" role="alert"></div>
+              <div id="qr-assign-results"></div>
+            </div>
             <div class="panel"><div class="toolbar"><input id="qr-search" type="search" placeholder="Search by name or linked shop…" aria-label="Search QR codes" /><button id="print-qr" class="secondary" type="button">Print visible</button></div><div id="qr-content" class="loading">Loading QR codes…</div></div>
           </section>
           <section id="section-payment-history" class="section">
@@ -254,7 +261,7 @@
       (() => {
         const tokenKey = "trimshim-admin-token";
         const $ = (id) => document.getElementById(id);
-        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), qrShop: null, report: null, payoutReviews: [], routeReviews: [], adminRoute: null, routeLoaded: false, manualSettlements: null, notifications: [], notificationCount: 0, paymentHistoryRequest: 0, paymentHistoryShop: null, paymentHistoryPage: 0, paymentHistoryData: null };
+        const state = { token: sessionStorage.getItem(tokenKey), overview: null, barbers: [], settings: null, qrCodes: [], qrSvgs: new Map(), qrSvgPending: new Set(), qrShop: null, qrAssignCode: null, qrAssignBusy: false, report: null, payoutReviews: [], routeReviews: [], adminRoute: null, routeLoaded: false, manualSettlements: null, notifications: [], notificationCount: 0, paymentHistoryRequest: 0, paymentHistoryShop: null, paymentHistoryPage: 0, paymentHistoryData: null };
         const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
         const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
         const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -287,6 +294,7 @@
 
         function signOut() {
           clearQrAssignment();
+          closeQrAssignment();
           state.paymentHistoryRequest++;
           state.paymentHistoryShop = null;
           state.paymentHistoryData = null;
@@ -898,7 +906,7 @@
         function renderQrCodes() {
           const query = $("qr-search").value.trim().toLowerCase();
           const codes = state.qrCodes.filter((code) => !query || `${code.name} ${code.shopName || ""}`.toLowerCase().includes(query));
-          $("qr-content").innerHTML = codes.length ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>QR code</th><th>Status</th><th>QR payload</th><th>Created</th><th></th></tr></thead><tbody>${codes.map((code) => `<tr><td><strong>${escapeHtml(code.name)}</strong>${code.shopName ? `<span class="subtle">${escapeHtml(code.shopName)}</span>` : ""}</td><td><div id="qr-preview-${escapeHtml(code.id)}" class="qr-preview">${state.qrSvgs.has(code.id) ? `<img alt="QR code for ${escapeHtml(code.name)}" src="${svgDataUri(state.qrSvgs.get(code.id))}" />` : "Loading…"}</div></td><td><span class="pill">${code.claimed ? "Claimed" : "Unclaimed"}</span></td><td><span class="qr-payload" title="${escapeHtml(code.qrPayload)}">${escapeHtml(code.qrPayload)}</span><button class="secondary copy-qr" type="button" data-payload="${escapeHtml(code.qrPayload)}">Copy payload</button></td><td>${new Date(code.createdAt).toLocaleDateString()}</td><td>${code.claimed ? "" : `<button class="danger delete-qr" type="button" data-id="${escapeHtml(code.id)}">Delete</button>`}</td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">No matching QR codes.</div>';
+          $("qr-content").innerHTML = codes.length ? `<div class="table-wrap"><table><thead><tr><th>Name</th><th>QR code</th><th>Status</th><th>QR payload</th><th>Created</th><th></th></tr></thead><tbody>${codes.map((code) => `<tr><td><strong>${escapeHtml(code.name)}</strong>${code.shopName ? `<span class="subtle">${escapeHtml(code.shopName)}</span>` : ""}</td><td><div id="qr-preview-${escapeHtml(code.id)}" class="qr-preview">${state.qrSvgs.has(code.id) ? `<img alt="QR code for ${escapeHtml(code.name)}" src="${svgDataUri(state.qrSvgs.get(code.id))}" />` : "Loading…"}</div></td><td>${code.claimed ? '<span class="pill">Claimed</span>' : `<button class="primary assign-existing-qr" type="button" data-id="${escapeHtml(code.id)}">Assign</button>`}</td><td><span class="qr-payload" title="${escapeHtml(code.qrPayload)}">${escapeHtml(code.qrPayload)}</span><button class="secondary copy-qr" type="button" data-payload="${escapeHtml(code.qrPayload)}">Copy payload</button></td><td>${new Date(code.createdAt).toLocaleDateString()}</td><td>${code.claimed ? "" : `<button class="danger delete-qr" type="button" data-id="${escapeHtml(code.id)}">Delete</button>`}</td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">No matching QR codes.</div>';
           for (const code of codes) {
             if (state.qrSvgs.has(code.id) || state.qrSvgPending.has(code.id)) continue;
             state.qrSvgPending.add(code.id);
@@ -928,7 +936,79 @@
               showMessage("QR code deleted.", true);
             } catch (error) { showMessage(error.message); }
           }));
+          document.querySelectorAll(".assign-existing-qr").forEach((button) => button.addEventListener("click", async () => {
+            if (state.qrAssignBusy) return showMessage("Wait for the current QR assignment to finish.");
+            const code = state.qrCodes.find((item) => item.id === button.dataset.id && !item.claimed);
+            if (!code) return showMessage("QR code changed. Refresh the dashboard.");
+            button.disabled = true;
+            try {
+              const barbers = await api("/admin/barbers");
+              state.barbers = barbers;
+              state.qrAssignCode = code;
+              $("qr-assign-title").textContent = `Assign QR: ${code.name}`;
+              $("qr-assign-search").value = "";
+              $("qr-assign-error").textContent = "";
+              $("qr-assign-panel").classList.remove("hidden");
+              renderQrAssignmentShops();
+              $("qr-assign-search").focus();
+            } catch (error) { showMessage(`Could not load shops: ${error.message}`); }
+            finally { button.disabled = false; }
+          }));
         }
+
+        function qrAssignmentShops() {
+          return state.barbers.flatMap((barber) => (barber.shops || []).map((shop) => ({
+            ...shop, ownerName: barber.name, ownerEmail: barber.email,
+          })));
+        }
+
+        function closeQrAssignment() {
+          state.qrAssignCode = null;
+          $("qr-assign-panel").classList.add("hidden");
+          $("qr-assign-results").innerHTML = "";
+          $("qr-assign-error").textContent = "";
+        }
+
+        function renderQrAssignmentShops() {
+          const query = $("qr-assign-search").value.trim().toLowerCase();
+          const shops = qrAssignmentShops().filter((shop) => [shop.name, shop.ownerName, shop.ownerEmail].some((value) => (value || "").toLowerCase().includes(query)));
+          $("qr-assign-results").innerHTML = shops.length ? `<div class="table-wrap"><table><thead><tr><th>Shop</th><th>Barber</th><th></th></tr></thead><tbody>${shops.map((shop) => `<tr><td>${escapeHtml(shop.name)}</td><td>${escapeHtml(shop.ownerName)}<span class="subtle">${escapeHtml(shop.ownerEmail)}</span></td><td><button class="secondary select-qr-shop" type="button" data-id="${escapeHtml(shop.id)}">Select</button></td></tr>`).join("")}</tbody></table></div>` : '<div class="empty">No matching shops.</div>';
+        }
+        $("qr-assign-search").addEventListener("input", renderQrAssignmentShops);
+        $("qr-assign-cancel").addEventListener("click", closeQrAssignment);
+        $("qr-assign-results").addEventListener("click", async (event) => {
+          const button = event.target.closest(".select-qr-shop");
+          if (!button || button.disabled || state.qrAssignBusy) return;
+          const code = state.qrAssignCode;
+          const shop = qrAssignmentShops().find((item) => item.id === button.dataset.id);
+          if (!code || !shop) return showMessage("Selection changed. Try again.");
+          if (!window.confirm(`Assign QR "${code.name}" to shop "${shop.name}" (${shop.ownerName})? Previous shop QR codes will remain valid.`)) return;
+          state.qrAssignBusy = true;
+          $("qr-assign-error").textContent = "";
+          $("qr-assign-search").disabled = true;
+          $("qr-assign-panel").querySelectorAll("button").forEach((item) => { item.disabled = true; });
+          try {
+            const assigned = await api(`/admin/qr-codes/${encodeURIComponent(code.id)}/assign`, { method: "PATCH", body: JSON.stringify({ shopId: shop.id }) });
+            if (state.qrAssignCode !== code) return;
+            state.qrCodes = state.qrCodes.map((item) => item.id === assigned.id ? assigned : item);
+            closeQrAssignment();
+            renderQrCodes();
+            renderPayoutReviews();
+            showMessage("QR code assigned.", true);
+            try {
+              state.qrCodes = await api("/admin/qr-codes");
+              renderQrCodes();
+            } catch (error) {
+              showMessage("QR assigned, but the list could not be refreshed. Refresh the dashboard.");
+            }
+          } catch (error) {
+            if (state.qrAssignCode === code) $("qr-assign-error").textContent = `${error.message} Refresh the dashboard before retrying.`;
+          } finally {
+            state.qrAssignBusy = false;
+            $("qr-assign-search").disabled = false;
+            $("qr-assign-panel").querySelectorAll("button").forEach((item) => { item.disabled = false; });
+          }
+        });
 
         function svgDataUri(svg) {
           return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

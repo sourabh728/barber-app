@@ -7,7 +7,8 @@ import {
   registerPushToken,
 } from "@/services/notifications-api";
 
-export const BOOKING_REQUEST_CHANNEL_ID = "booking-requests";
+export const BOOKING_REQUEST_CHANNEL_ID = "booking-requests-alert-v2";
+const LEGACY_BOOKING_REQUEST_CHANNEL_ID = "booking-requests";
 export const BOOKING_UPDATES_CHANNEL_ID = "booking-updates";
 
 let handlerConfigured = false;
@@ -37,15 +38,23 @@ export function configureNotificationHandler() {
 }
 
 async function ensureAndroidChannel() {
-  if (Platform.OS !== "android") return;
+  if (Platform.OS !== "android") return false;
 
-  await Notifications.setNotificationChannelAsync(BOOKING_REQUEST_CHANNEL_ID, {
-    name: "Booking requests",
-    importance: Notifications.AndroidImportance.MAX,
-    vibrationPattern: [0, 500, 250, 500, 250, 500],
-    sound: "default",
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-  });
+  const [legacy, current] = await Promise.all([
+    Notifications.getNotificationChannelAsync(LEGACY_BOOKING_REQUEST_CHANNEL_ID),
+    Notifications.getNotificationChannelAsync(BOOKING_REQUEST_CHANNEL_ID),
+  ]);
+  const useAlertChannel = !!current || !legacy ||
+    (legacy.importance >= Notifications.AndroidImportance.HIGH && legacy.sound === "default");
+  if (useAlertChannel) {
+    await Notifications.setNotificationChannelAsync(BOOKING_REQUEST_CHANNEL_ID, {
+      name: "New booking alerts",
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 500, 250, 500, 250, 500],
+      sound: "booking_alert.wav",
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
+  }
 
   await Notifications.setNotificationChannelAsync(BOOKING_UPDATES_CHANNEL_ID, {
     name: "Booking updates",
@@ -53,6 +62,7 @@ async function ensureAndroidChannel() {
     sound: "default",
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   });
+  return useAlertChannel;
 }
 
 export function registerBarberPushNotifications(
@@ -80,7 +90,7 @@ async function registerPush(
     return "unsupported";
   }
 
-  await ensureAndroidChannel();
+  const useAlertChannel = await ensureAndroidChannel();
 
   let permission = await Notifications.getPermissionsAsync();
   if (permission.status !== "granted" && requestPermission && permission.canAskAgain) {
@@ -103,12 +113,12 @@ async function registerPush(
   });
   if (generation !== registrationGeneration) return "cancelled";
   cachedToken = tokenResult.data;
-  await registerPushToken(tokenResult.data);
+  await registerPushToken(tokenResult.data, useAlertChannel);
   if (generation !== registrationGeneration) return "cancelled";
 
   if (Platform.OS === "android") {
     const channels = await Promise.all([
-      Notifications.getNotificationChannelAsync(BOOKING_REQUEST_CHANNEL_ID),
+      Notifications.getNotificationChannelAsync(useAlertChannel ? BOOKING_REQUEST_CHANNEL_ID : LEGACY_BOOKING_REQUEST_CHANNEL_ID),
       Notifications.getNotificationChannelAsync(BOOKING_UPDATES_CHANNEL_ID),
     ]);
     if (channels.some((channel) => channel?.importance === Notifications.AndroidImportance.NONE)) {

@@ -51,6 +51,7 @@ export class NotificationsController {
     return this.notificationsService.registerPushToken(
       req.user.userId,
       dto.token,
+      dto.bookingAlertChannel,
     );
   }
 

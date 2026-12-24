@@ -1,10 +1,12 @@
 import {
     BadRequestException,
+    ConflictException,
     Injectable,
     NotFoundException,
     OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '../../generated/prisma/client';
 import * as bcrypt from 'bcrypt';
 import QRCode from 'qrcode';
 import {
@@ -251,25 +253,7 @@ export class AdminService implements OnModuleInit {
   async createShopQrCode(name: string, shopId?: string) {
     const code = await this.prisma.$transaction(async (tx) => {
       if (!shopId) return tx.shopQrCode.create({ data: { name } });
-      await tx.$queryRaw`SELECT id FROM "Shop" WHERE id = ${shopId} FOR UPDATE`;
-      await tx.$queryRaw`SELECT p.id FROM "BarberPayoutMethod" p JOIN "Shop" s ON s."ownerId" = p."ownerId" WHERE s.id = ${shopId} FOR UPDATE OF p`;
-      const shop = await tx.shop.findUnique({
-        where: { id: shopId },
-        select: { id: true, name: true, qrToken: true, owner: { select: { payoutMethod: { select: { status: true } } } } },
-      });
-      if (!shop) throw new NotFoundException('Shop not found.');
-      if (shop.owner.payoutMethod?.status !== PayoutReviewStatus.APPROVED) {
-        throw new BadRequestException("Approve the shop owner's payment method before assigning a QR code.");
-      }
-      const previous = await tx.shopQrCode.findUnique({ where: { token: shop.qrToken } });
-      if (previous && previous.shopId !== shop.id) {
-        throw new BadRequestException('The existing shop QR is linked to another shop.');
-      }
-      if (!previous) {
-        await tx.shopQrCode.create({
-          data: { name: `${shop.name.slice(0, 68)} (previous)`, token: shop.qrToken, shopId, claimedAt: new Date() },
-        });
-      }
+      await this.prepareShopQrAssignment(tx, shopId);
       const created = await tx.shopQrCode.create({
         data: { name, shopId, claimedAt: new Date() },
       });
@@ -288,6 +272,50 @@ export class AdminService implements OnModuleInit {
     };
   }
 
+  private async prepareShopQrAssignment(tx: Prisma.TransactionClient, shopId: string) {
+    await tx.$queryRaw`SELECT id FROM "Shop" WHERE id = ${shopId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT p.id FROM "BarberPayoutMethod" p JOIN "Shop" s ON s."ownerId" = p."ownerId" WHERE s.id = ${shopId} FOR UPDATE OF p`;
+    const shop = await tx.shop.findUnique({
+      where: { id: shopId },
+      select: { id: true, name: true, qrToken: true, owner: { select: { payoutMethod: { select: { status: true } } } } },
+    });
+    if (!shop) throw new NotFoundException('Shop not found.');
+    if (shop.owner.payoutMethod?.status !== PayoutReviewStatus.APPROVED) {
+      throw new BadRequestException("Approve the shop owner's payment method before assigning a QR code.");
+    }
+    const previous = await tx.shopQrCode.findUnique({ where: { token: shop.qrToken } });
+    if (previous && previous.shopId !== shop.id) {
+      throw new BadRequestException('The existing shop QR is linked to another shop.');
+    }
+    if (!previous) {
+      await tx.shopQrCode.create({
+        data: { name: `${shop.name.slice(0, 68)} (previous)`, token: shop.qrToken, shopId, claimedAt: new Date() },
+      });
+    }
+    return shop;
+  }
+
+  async assignShopQrCode(id: string, shopId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const shop = await this.prepareShopQrAssignment(tx, shopId);
+      const code = await tx.shopQrCode.findUnique({ where: { id } });
+      if (!code) throw new NotFoundException('QR code not found.');
+      const result = await tx.shopQrCode.updateMany({
+        where: { id, shopId: null },
+        data: { shopId, claimedAt: new Date() },
+      });
+      if (result.count !== 1) {
+        throw new ConflictException('This QR code is already linked to a shop. Refresh the list.');
+      }
+      await tx.shop.update({ where: { id: shopId }, data: { qrToken: code.token }, select: { id: true } });
+      const assigned = await tx.shopQrCode.findUniqueOrThrow({ where: { id } });
+      return {
+        id: assigned.id, name: assigned.name, qrPayload: buildShopQrValue(assigned.token),
+        claimed: true, shopId, shopName: shop.name, claimedAt: assigned.claimedAt, createdAt: assigned.createdAt,
+      };
+    });
+  }
+
   async deleteShopQrCode(id: string) {
     const code = await this.prisma.shopQrCode.findUnique({ where: { id } });
     if (!code) {
@@ -298,7 +326,10 @@ export class AdminService implements OnModuleInit {
         'This QR is already linked to a shop and cannot be deleted.',
       );
     }
-    await this.prisma.shopQrCode.delete({ where: { id } });
+    const deleted = await this.prisma.shopQrCode.deleteMany({ where: { id, shopId: null } });
+    if (deleted.count !== 1) {
+      throw new ConflictException('This QR was changed or linked to a shop. Refresh the list.');
+    }
     return { ok: true };
   }
 
