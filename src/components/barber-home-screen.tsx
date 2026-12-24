@@ -554,7 +554,7 @@ export function BarberHomeScreen() {
         { key: "payout", label: "Payment method", hint: "Add UPI details and complete admin review", complete: false, href: "" },
       ]
     : setupProgress?.items ?? [];
-  const setupCard = profile ? (
+  const setupCard = profile && setupPercent !== 100 ? (
     <View style={styles.setupCard}>
       <View style={styles.setupHeader}>
         <Text style={styles.setupTitle}>Profile setup</Text>

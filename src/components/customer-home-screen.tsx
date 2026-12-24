@@ -379,7 +379,7 @@ export function CustomerHomeScreen() {
               <HomeQrButton role="CUSTOMER" color={colors.tint} serviceBookingId={serviceBookingId} />
             </View>
 
-            {profile ? (
+            {profile && customerSetupPercent(profile) < 100 ? (
               <View style={styles.profileSetupCard}>
                 <View style={styles.profileSetupHeader}>
                   <Text style={styles.reminderTitle}>Profile setup</Text>
